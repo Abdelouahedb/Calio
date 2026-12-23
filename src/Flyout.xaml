@@ -1,0 +1,185 @@
+<Window x:Class="Calio.Flyout" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Calio" Title="Calio" Width="372" Height="680" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        Background="Transparent" UseLayoutRounding="True" WindowStartupLocation="Manual" FontFamily="{StaticResource TextFont}" FontSize="13" Foreground="{DynamicResource TextPrimary}">
+  <Window.Resources>
+    <Style x:Key="DayButton" TargetType="Button">
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="AutomationProperties.Name" Value="{Binding Label}"/>
+      <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid Background="Transparent" Height="39">
+            <Ellipse x:Name="hover" Width="31" Height="31" VerticalAlignment="Top" Fill="{DynamicResource Hover}" Opacity="0"/>
+            <Ellipse x:Name="disc" Width="31" Height="31" VerticalAlignment="Top" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>
+            <Ellipse x:Name="ring" Width="31" Height="31" VerticalAlignment="Top" Stroke="{DynamicResource Accent}" StrokeThickness="1.5" Visibility="Collapsed"/>
+            <TextBlock x:Name="number" Text="{Binding Number}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,7,0,0" Foreground="{DynamicResource TextPrimary}"/>
+            <ItemsControl x:Name="dots" ItemsSource="{Binding Dots}" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,1" Focusable="False">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate><Ellipse Width="4" Height="4" Margin="1,0" Fill="{Binding}"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding InMonth}" Value="False"><Setter TargetName="number" Property="Foreground" Value="{DynamicResource TextDisabled}"/><Setter TargetName="dots" Property="Opacity" Value=".4"/></DataTrigger>
+            <DataTrigger Binding="{Binding Selected}" Value="True"><Setter TargetName="ring" Property="Visibility" Value="Visible"/><Setter TargetName="number" Property="FontWeight" Value="SemiBold"/></DataTrigger>
+            <DataTrigger Binding="{Binding Today}" Value="True"><Setter TargetName="disc" Property="Visibility" Value="Visible"/><Setter TargetName="ring" Property="Visibility" Value="Collapsed"/><Setter TargetName="number" Property="Foreground" Value="{DynamicResource OnAccent}"/><Setter TargetName="number" Property="FontWeight" Value="SemiBold"/></DataTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+              <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15"/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="hover" Property="Stroke" Value="{DynamicResource TextPrimary}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value></Setter>
+    </Style>
+
+    <Style x:Key="PickButton" TargetType="Button" BasedOn="{StaticResource Subtle}">
+      <Setter Property="Height" Value="56"/>
+      <Setter Property="Margin" Value="2"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Current}" Value="True"><Setter Property="Background" Value="{DynamicResource AccentSoft}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <DataTemplate DataType="{x:Type local:AgendaHeading}">
+      <TextBlock Text="{Binding Text}" Margin="16,10,16,4" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type local:AgendaItem}">
+      <Button x:Name="row" Style="{StaticResource Subtle}" Padding="10,6" Margin="6,0,6,2" HorizontalContentAlignment="Stretch" Click="OpenEvent" AutomationProperties.Name="{Binding Label}">
+        <Grid Opacity="{Binding Fade}">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Border Width="3" CornerRadius="1.5" Background="{Binding Bar}" Margin="0,2,10,2"/>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+            <TextBlock Style="{StaticResource Caption}" Margin="0,1,0,0"><Run Text="{Binding Time, Mode=OneWay}"/><Run Text="{Binding Status, Mode=OneWay}" Foreground="{DynamicResource Accent}"/></TextBlock>
+            <TextBlock x:Name="place" Text="{Binding Location}" Style="{StaticResource Caption}" Foreground="{DynamicResource TextTertiary}" Margin="0,1,0,0"/>
+          </StackPanel>
+          <Button x:Name="join" Grid.Column="2" Content="Join" Height="26" Padding="10,0" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Standard}" Click="JoinEvent" ToolTip="{Binding JoinTip}"/>
+        </Grid>
+      </Button>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Location}" Value="{x:Null}"><Setter TargetName="place" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding JoinTip}" Value="{x:Null}"><Setter TargetName="join" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding Ongoing}" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource AccentSoft}"/><Setter TargetName="join" Property="Style" Value="{StaticResource Primary}"/></DataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Border x:Name="Root" Background="{DynamicResource Surface}">
+    <Grid x:Name="Body">
+      <Grid x:Name="MainView">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+
+        <Grid x:Name="Header" Margin="16,10,8,8" Background="Transparent">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+          <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" AutomationProperties.Name="Clock"><Run x:Name="ClockMain"/><Run x:Name="ClockSeconds" Foreground="{DynamicResource TextTertiary}" FontWeight="Normal"/><Run x:Name="ClockSuffix" FontSize="14" Foreground="{DynamicResource TextSecondary}"/></TextBlock>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="SyncButton" Style="{StaticResource IconButton}" AutomationProperties.Name="Sync now" Click="SyncClick">
+              <TextBlock x:Name="SyncIcon" Text="&#xE895;" Style="{StaticResource Icon}" FontSize="14" RenderTransformOrigin=".5,.5"><TextBlock.RenderTransform><RotateTransform/></TextBlock.RenderTransform></TextBlock>
+            </Button>
+            <Button Style="{StaticResource IconButton}" AutomationProperties.Name="Settings" Content="&#xE713;" Click="SettingsClick"/>
+          </StackPanel>
+          <TextBlock x:Name="DateText" Grid.Row="1" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+          <Button x:Name="CollapseButton" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right" Height="26" FontSize="11" Style="{StaticResource IconButton}" AutomationProperties.Name="Hide calendar" Content="&#xE70E;" Click="CollapseClick"/>
+        </Grid>
+
+        <Border x:Name="CalendarHost" Grid.Row="1" Height="308" ClipToBounds="True" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0" MouseWheel="CalendarWheel" Background="Transparent">
+          <Grid Height="307" VerticalAlignment="Top" Margin="8,0">
+            <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
+            <DockPanel LastChildFill="False">
+              <Button x:Name="MonthTitle" DockPanel.Dock="Left" VerticalAlignment="Center" Style="{StaticResource Subtle}" FontSize="14" FontWeight="SemiBold" Click="MonthTitleClick"/>
+              <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="11" AutomationProperties.Name="Next" Content="&#xE76C;" Click="NextClick"/>
+              <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="11" AutomationProperties.Name="Previous" Content="&#xE76B;" Click="PreviousClick"/>
+              <Button x:Name="TodayButton" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,4,0" Style="{StaticResource Subtle}" Foreground="{DynamicResource Accent}" Content="Today" AutomationProperties.Name="Return to today" Click="TodayClick"/>
+            </DockPanel>
+            <Grid x:Name="MonthView" Grid.Row="1">
+              <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+              <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition/></Grid.RowDefinitions>
+              <UniformGrid x:Name="WeekDays" Rows="1"/>
+              <ItemsControl x:Name="Days" Grid.Row="1" Focusable="False">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" Rows="6" VerticalAlignment="Top"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource DayButton}" Click="DayClick" MouseDoubleClick="DayDoubleClick"/></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
+            <ItemsControl x:Name="Picker" Grid.Row="1" Visibility="Collapsed" Focusable="False" Margin="0,6,0,0">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4" VerticalAlignment="Top"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource PickButton}" Content="{Binding Text}" Click="PickClick"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0">
+          <Grid>
+            <DockPanel x:Name="AgendaView">
+              <DockPanel DockPanel.Dock="Top" Margin="16,6,8,2">
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="New event" Content="&#xE710;" Click="NewClick"/>
+                <TextBlock x:Name="AgendaTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="16,4,16,10" TextWrapping="Wrap" Visibility="Collapsed"/>
+              <ScrollViewer x:Name="AgendaScroll" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,0,8">
+                  <StackPanel x:Name="EmptyState" Margin="16,18,16,14" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Icon}" FontSize="24" Text="&#xE787;" Foreground="{DynamicResource TextTertiary}"/>
+                    <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource TextSecondary}"/>
+                    <Button x:Name="ConnectButton" Style="{StaticResource Standard}" Content="Connect Google Calendar" HorizontalAlignment="Center" Margin="0,12,0,0" Click="SettingsClick"/>
+                  </StackPanel>
+                  <ItemsControl x:Name="Agenda" Focusable="False"/>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+
+            <DockPanel x:Name="DetailView" Visibility="Collapsed">
+              <DockPanel DockPanel.Dock="Top" Margin="8,6,8,2" LastChildFill="False">
+                <Button Style="{StaticResource IconButton}" AutomationProperties.Name="Back" Content="&#xE72B;" Click="BackClick"/>
+                <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource Subtle}" Height="32" AutomationProperties.Name="Delete event" Click="DeleteClick"/>
+                <Button x:Name="EditButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="Edit event" Content="&#xE70F;" Click="EditClick"/>
+                <Button x:Name="WebButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="Open in Google Calendar" Content="&#xE8A7;" Click="WebClick"/>
+              </DockPanel>
+              <TextBlock x:Name="DetailError" DockPanel.Dock="Bottom" Margin="16,4,16,10" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="Collapsed"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Detail" Margin="16,4,16,12"/></ScrollViewer>
+            </DockPanel>
+
+            <DockPanel x:Name="EditorView" Visibility="Collapsed">
+              <DockPanel DockPanel.Dock="Top" Margin="16,6,16,4" Height="32">
+                <CheckBox x:Name="AllDayBox" DockPanel.Dock="Right" Content="All day" Style="{StaticResource Switch}"/>
+                <TextBlock x:Name="EditorTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <StackPanel DockPanel.Dock="Bottom" Margin="8,4,16,14">
+                <TextBlock x:Name="EditorError" Margin="8,0,0,6" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="Collapsed"/>
+                <DockPanel LastChildFill="False">
+                  <Button x:Name="MoreButton" Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="More details" ToolTip="Continue in Google Calendar" Click="MoreClick"/>
+                  <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Save" MinWidth="76" Click="SaveClick"/>
+                  <Button DockPanel.Dock="Right" Style="{StaticResource Standard}" Content="Cancel" MinWidth="76" Margin="0,0,8,0" Click="CancelClick"/>
+                </DockPanel>
+              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="16,0">
+                  <TextBox x:Name="TitleBox" Tag="Add a title" AutomationProperties.Name="Title" MaxLength="1000"/>
+                  <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                    <TextBlock Text="Starts" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                    <Button x:Name="StartDate" Grid.Column="1" Height="32" HorizontalContentAlignment="Left" Padding="10,0" Style="{StaticResource Standard}" AutomationProperties.Name="Start date" ToolTip="Click, then pick a day in the calendar" Click="DateTargetClick"/>
+                    <ComboBox x:Name="StartTime" Grid.Column="2" Width="104" Margin="6,0,0,0" IsEditable="True" IsTextSearchEnabled="False" AutomationProperties.Name="Start time"/>
+                    <TextBlock Grid.Row="1" Text="Ends" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,6,0,0"/>
+                    <Button x:Name="EndDate" Grid.Row="1" Grid.Column="1" Height="32" Margin="0,6,0,0" HorizontalContentAlignment="Left" Padding="10,0" Style="{StaticResource Standard}" AutomationProperties.Name="End date" ToolTip="Click, then pick a day in the calendar" Click="DateTargetClick"/>
+                    <ComboBox x:Name="EndTime" Grid.Row="1" Grid.Column="2" Width="104" Margin="6,6,0,0" IsEditable="True" IsTextSearchEnabled="False" AutomationProperties.Name="End time"/>
+                  </Grid>
+                  <TextBox x:Name="LocationBox" Margin="0,8,0,0" Tag="Location" AutomationProperties.Name="Location"/>
+                  <TextBox x:Name="DescriptionBox" Margin="0,6,0,0" Tag="Description" AutomationProperties.Name="Description" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="72"/>
+                  <Grid Margin="0,6,0,4">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <ComboBox x:Name="CalendarBox" AutomationProperties.Name="Calendar">
+                      <ComboBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Margin="0,1,8,0" Fill="{Binding Color}"/><TextBlock Text="{Binding Name}" MaxWidth="180"/></StackPanel></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ComboBox x:Name="ReminderBox" Grid.Column="2" AutomationProperties.Name="Reminder"/>
+                  </Grid>
+                </StackPanel>
+              </ScrollViewer>
+            </DockPanel>
+          </Grid>
+        </Border>
+      </Grid>
+      <local:SettingsView x:Name="SettingsPage" Visibility="Collapsed"/>
+    </Grid>
+  </Border>
+</Window>

@@ -1,0 +1,12 @@
+bin/
+obj/
+dist/
+Calio-Data/
+Dayline-Data/
+*_wpftmp.csproj
+*.bin
+client_secret*.json
+credentials*.json
+*.ics
+.vs/
+*.user
