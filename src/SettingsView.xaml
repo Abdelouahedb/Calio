@@ -13,38 +13,75 @@
     </DockPanel>
     <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="16,0,16,18">
-        <TextBlock Text="Google account" Style="{StaticResource Head}" Margin="0,6,0,4"/>
+        <TextBlock Text="Accounts" Style="{StaticResource Head}" Margin="0,6,0,4"/>
         <StackPanel x:Name="Accounts"/>
-        <StackPanel x:Name="ClientPanel" Visibility="Collapsed">
-          <TextBlock Style="{StaticResource Note}" Text="Two-way sync needs a free Google sign-in key that you create once. The guide takes you through it."/>
-          <TextBox x:Name="ClientId" Tag="Client ID" AutomationProperties.Name="Client ID" Margin="0,8,0,0"/>
-          <Grid Margin="0,6,0,0">
+        <Button x:Name="AddAccountButton" Style="{StaticResource Standard}" HorizontalAlignment="Left" Margin="0,4,0,0" Content="Add account" Click="AddAccountClick"/>
+        <StackPanel x:Name="Chooser" Margin="-8,0,0,0" Visibility="Collapsed"/>
+        <DockPanel x:Name="FormHead" Margin="-8,0,0,4" Visibility="Collapsed">
+          <Button Style="{StaticResource IconButton}" AutomationProperties.Name="Back to account types" Content="&#xE72B;" Click="FormBackClick"/>
+          <TextBlock x:Name="FormTitle" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4,0,0,0"/>
+        </DockPanel>
+
+        <StackPanel x:Name="GoogleForm" Visibility="Collapsed">
+          <StackPanel x:Name="ClientPanel">
+            <TextBlock Style="{StaticResource Note}" Text="Two-way sync needs a free Google sign-in key that you create once. The guide takes you through it."/>
+            <TextBox x:Name="ClientId" Tag="Client ID" AutomationProperties.Name="Client ID" Margin="0,8,0,0"/>
+            <Grid Margin="0,6,0,0">
             <PasswordBox x:Name="ClientSecret" AutomationProperties.Name="Client secret" PasswordChanged="SecretChanged"/>
             <TextBlock x:Name="SecretHint" Text="Client secret" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" IsHitTestVisible="False"/>
+            </Grid>
+            <WrapPanel Margin="0,8,0,0">
+              <Button Style="{StaticResource Primary}" Content="Save key" Margin="0,0,8,0" Click="SaveClientClick"/>
+              <Button Style="{StaticResource Standard}" Content="Import JSON" Margin="0,0,8,0" Click="ImportClick"/>
+              <Button Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="Setup guide" Click="GuideClick"/>
+            </WrapPanel>
+          </StackPanel>
+          <DockPanel x:Name="SignInRow" LastChildFill="False">
+            <Button x:Name="SignInButton" Style="{StaticResource Primary}" Content="Sign in with Google" Click="GoogleSignInClick"/>
+            <Button Style="{StaticResource Subtle}" Height="30" Margin="6,0,0,0" Content="Change key" Click="ChangeClientClick"/>
+          </DockPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="OutlookForm" Visibility="Collapsed">
+          <StackPanel x:Name="OutlookClientPanel">
+            <TextBlock Style="{StaticResource Note}" Text="Outlook sync needs a Microsoft application ID that you create once. The guide takes you through it."/>
+            <TextBox x:Name="OutlookId" Tag="Application (client) ID" AutomationProperties.Name="Application (client) ID" Margin="0,8,0,0"/>
+            <WrapPanel Margin="0,8,0,0">
+              <Button Style="{StaticResource Primary}" Content="Save ID" Margin="0,0,8,0" Click="SaveOutlookClick"/>
+              <Button Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="Setup guide" Click="OutlookGuideClick"/>
+            </WrapPanel>
+          </StackPanel>
+          <DockPanel x:Name="OutlookSignInRow" LastChildFill="False">
+            <Button x:Name="OutlookSignInButton" Style="{StaticResource Primary}" Content="Sign in with Microsoft" Click="OutlookSignInClick"/>
+            <Button Style="{StaticResource Subtle}" Height="30" Margin="6,0,0,0" Content="Change ID" Click="ChangeClientClick"/>
+          </DockPanel>
+        </StackPanel>
+
+        <StackPanel x:Name="CalDavForm" Visibility="Collapsed">
+          <TextBlock x:Name="CalDavNote" Style="{StaticResource Note}"/>
+          <TextBox x:Name="DavServer" Tag="Server address" AutomationProperties.Name="Server address" Margin="0,8,0,0"/>
+          <TextBox x:Name="DavUser" AutomationProperties.Name="User name" Margin="0,8,0,0"/>
+          <Grid Margin="0,6,0,0">
+            <PasswordBox x:Name="DavPassword" AutomationProperties.Name="Password" PasswordChanged="SecretChanged" KeyDown="DavKey"/>
+            <TextBlock x:Name="DavHint" Text="Password" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" IsHitTestVisible="False"/>
           </Grid>
           <WrapPanel Margin="0,8,0,0">
-            <Button Style="{StaticResource Primary}" Content="Save key" Margin="0,0,8,0" Click="SaveClientClick"/>
-            <Button Style="{StaticResource Standard}" Content="Import JSON" Margin="0,0,8,0" Click="ImportClick"/>
-            <Button Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="Setup guide" Click="GuideClick"/>
+            <Button x:Name="DavButton" Style="{StaticResource Primary}" Content="Connect" Margin="0,0,8,0" Click="DavClick"/>
+            <Button x:Name="AppleButton" Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="Create a password" Click="AppleClick"/>
           </WrapPanel>
         </StackPanel>
-        <DockPanel x:Name="SignInRow" LastChildFill="False" Margin="0,6,0,0">
-          <Button x:Name="SignInButton" Style="{StaticResource Primary}" Content="Sign in with Google" Click="SignInClick"/>
-          <Button Style="{StaticResource Subtle}" Height="30" Margin="6,0,0,0" Content="Change key" Click="ChangeClientClick"/>
-        </DockPanel>
-        <TextBlock x:Name="AccountMessage" Style="{StaticResource Note}" Margin="0,8,0,0" Visibility="Collapsed"/>
 
-        <TextBlock Text="Add by iCal link" Style="{StaticResource Head}"/>
-        <TextBlock Style="{StaticResource Note}" Text="Read-only. In Google Calendar, open a calendar's settings and copy its secret address in iCal format."/>
-        <DockPanel Margin="0,8,0,0">
-          <Button x:Name="AddFeedButton" DockPanel.Dock="Right" Style="{StaticResource Standard}" Height="32" Margin="6,0,0,0" Content="Add" Click="AddFeedClick"/>
-          <Grid>
-            <PasswordBox x:Name="FeedUrl" AutomationProperties.Name="iCal link" KeyDown="FeedKey" PasswordChanged="SecretChanged"/>
-            <TextBlock x:Name="FeedHint" Text="Secret iCal address" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" IsHitTestVisible="False"/>
-          </Grid>
-        </DockPanel>
-        <TextBlock x:Name="FeedMessage" Style="{StaticResource Note}" Margin="0,6,0,0" Visibility="Collapsed"/>
-        <Button Style="{StaticResource Subtle}" HorizontalAlignment="Left" Margin="-8,4,0,0" Foreground="{DynamicResource Accent}" Content="Open Google Calendar settings" Click="GoogleSettingsClick"/>
+        <StackPanel x:Name="FeedForm" Visibility="Collapsed">
+          <TextBlock Style="{StaticResource Note}" Text="Read-only. Works with any https iCal link, such as Google Calendar's secret address or a published Outlook calendar."/>
+          <DockPanel Margin="0,8,0,0">
+            <Button x:Name="AddFeedButton" DockPanel.Dock="Right" Style="{StaticResource Standard}" Height="32" Margin="6,0,0,0" Content="Add" Click="AddFeedClick"/>
+            <Grid>
+            <PasswordBox x:Name="FeedUrl" AutomationProperties.Name="iCal link" PasswordChanged="SecretChanged" KeyDown="FeedKey"/>
+            <TextBlock x:Name="FeedHint" Text="iCal link" Margin="11,0" VerticalAlignment="Center" Foreground="{DynamicResource TextTertiary}" IsHitTestVisible="False"/>
+            </Grid>
+          </DockPanel>
+        </StackPanel>
+        <TextBlock x:Name="AccountMessage" Style="{StaticResource Note}" Margin="0,8,0,0" Visibility="Collapsed"/>
 
         <TextBlock Text="Calendars" Style="{StaticResource Head}"/>
         <StackPanel x:Name="CalendarList"/>
@@ -65,6 +102,9 @@
 
         <TextBlock Text="Windows" Style="{StaticResource Head}"/>
         <CheckBox x:Name="StartupBox" Style="{StaticResource Switch}" Height="36" Content="Start with Windows"/>
+        <DockPanel Style="{StaticResource Row}"><ComboBox x:Name="TrayBox" Style="{StaticResource Choice}" AutomationProperties.Name="Taskbar icon"/><TextBlock Text="Taskbar icon" Style="{StaticResource Label}"/></DockPanel>
+        <DockPanel x:Name="TrayStyleRow" Style="{StaticResource Row}"><ComboBox x:Name="TrayStyleBox" Style="{StaticResource Choice}" AutomationProperties.Name="Icon style"/><TextBlock Text="Icon style" Style="{StaticResource Label}"/></DockPanel>
+        <TextBlock x:Name="TrayNote" Style="{StaticResource Note}" Margin="0,0,0,4" Text="With the icon off, open Calio with your shortcut or by starting it again." Visibility="Collapsed"/>
         <CheckBox x:Name="PinBox" Style="{StaticResource Switch}" Height="36" Content="Keep open on top"/>
         <CheckBox x:Name="ClockBox" Style="{StaticResource Switch}" Height="36" Content="Open from the taskbar clock"/>
         <TextBlock Style="{StaticResource Note}" Text="Clicking the clock opens Calio. Windows notifications stay on Win+N."/>

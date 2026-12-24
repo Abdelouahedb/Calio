@@ -8,7 +8,7 @@ try {
     & "$net\MSBuild.exe" Calio.csproj /nologo /v:minimal /t:Rebuild
     if ($LASTEXITCODE) { throw 'Build failed.' }
     if ($Test) {
-        & "$net\csc.exe" /nologo /out:bin\CalioTests.exe /r:bin\Calio.exe /r:System.Net.Http.dll /r:System.Web.Extensions.dll tests\Tests.cs
+        & "$net\csc.exe" /nologo /out:bin\CalioTests.exe /r:bin\Calio.exe /r:System.Net.Http.dll /r:System.Web.Extensions.dll tests\*.cs
         if ($LASTEXITCODE) { throw 'Test build failed.' }
         & .\bin\CalioTests.exe
         if ($LASTEXITCODE) { throw 'Tests failed.' }

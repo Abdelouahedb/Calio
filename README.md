@@ -1,6 +1,6 @@
 # Calio
 
-A calendar flyout for Windows 11 with two-way Google Calendar sync. Native C# and WPF, one small exe, no ads and no telemetry.
+A calendar flyout for Windows 11 with two-way sync for Google, Outlook, iCloud and CalDAV calendars. Native C# and WPF, one small exe, no ads and no telemetry.
 
 <p>
 <img src="screenshots/1-dark.png" width="270" alt="Calio in dark mode: clock, month and today's events">
@@ -9,7 +9,7 @@ A calendar flyout for Windows 11 with two-way Google Calendar sync. Native C# an
 </p>
 
 - Live clock, month view and agenda above the taskbar
-- Create, edit and delete Google Calendar events, with offline viewing
+- Create, edit and delete events in Google Calendar, Outlook, iCloud, Nextcloud and other CalDAV calendars, with offline viewing
 - Read-only iCal links, and a local calendar that needs no account
 - Join buttons for Google Meet, Teams and Zoom
 - Acrylic blur, light and dark modes, and your Windows accent color
@@ -18,9 +18,9 @@ A calendar flyout for Windows 11 with two-way Google Calendar sync. Native C# an
 
 1. Download `Calio.exe` from [Releases](https://github.com/Abdelouahedb/Calio/releases/latest).
 2. Put `Calio.exe` in a folder where it can stay, such as `Documents\Calio`, and open it. Windows SmartScreen may warn you because the exe isn't code-signed: select **More info**, then **Run anyway**.
-3. Drag its icon from the hidden icons (the ^ arrow) onto the taskbar.
+3. To keep its icon next to the clock, open **Settings > Taskbar icon** and choose **Next to the clock**.
 4. In **Settings**, turn on **Start with Windows** if you want it. If you move the exe later, turn this off and on again.
-5. Connect your calendar: see [Google Calendar setup](<Google Calendar setup.md>).
+5. Connect your calendar: see [Google Calendar setup](<Google Calendar setup.md>) or [Outlook, iCloud and others](<Outlook and iCloud setup.md>).
 
 It needs Windows 11, which already includes everything else.
 
@@ -33,6 +33,7 @@ It needs Windows 11, which already includes everything else.
 | Action | How |
 | --- | --- |
 | Open or close | Tray icon, Win+Alt+C, or the taskbar clock (turn on in Settings) |
+| Show, hide or restyle the icon | Settings > Taskbar icon: next to the clock, in the ^ menu, or off |
 | Change month | Mouse wheel, arrows, or Page Up and Page Down |
 | Jump to a month or year | Click the month name, then the year |
 | Choose a day | Click, or arrow keys. Home returns to today |
@@ -51,10 +52,13 @@ Run `build.ps1`, or `build.ps1 -Test` to run the tests too. It uses the compiler
 | `src/SettingsView.xaml(.cs)` | Settings |
 | `src/Styles.xaml`, `src/Theme.cs` | Control styles, colours, date formats |
 | `src/Store.cs` | Calendars, events, sync, offline cache |
-| `src/Google.cs` | Google sign-in and Calendar API |
+| `src/Providers.cs` | What every online account shares, and OAuth sign-in |
+| `src/Google.cs` | Google Calendar API |
+| `src/Outlook.cs` | Outlook through Microsoft Graph |
+| `src/CalDav.cs`, `src/ICalText.cs` | iCloud and CalDAV, and safe editing of their events |
 | `src/ICal.cs` | iCal reading and repeating events |
 | `src/Native.cs` | Blur, positioning, shortcut, taskbar clock |
-| `src/App.cs` | Startup, tray icon, reminders |
+| `src/App.cs`, `src/TrayIcon.cs` | Startup, taskbar icon, reminders |
 
 ## Security
 
@@ -62,4 +66,4 @@ See [SECURITY.md](SECURITY.md) for how your data is protected and how to report 
 
 ## License
 
-[MIT](LICENSE). Calio isn't affiliated with Google or Microsoft.
+[MIT](LICENSE). Calio isn't affiliated with Google, Microsoft or Apple.

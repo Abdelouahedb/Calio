@@ -14,7 +14,7 @@ namespace Calio
         // Feeds are untrusted input, so the work and memory one feed can cost is bounded.
         const int MaxEvents = 50000, MaxSteps = 3000000, MaxRuleLength = 500;
 
-        class Budget
+        internal class Budget
         {
             int left = MaxSteps;
             public void Spend() { if (--left < 0) throw new FriendlyException("This calendar is too large for Calio."); }
@@ -61,7 +61,12 @@ namespace Calio
         public static List<CalEvent> Expand(string text, string calendarId, DateTime from, DateTime to)
         {
             var result = new List<CalEvent>();
-            var budget = new Budget();
+            Expand(result, text, calendarId, from, to, new Budget());
+            return result;
+        }
+
+        public static void Expand(List<CalEvent> result, string text, string calendarId, DateTime from, DateTime to, Budget budget)
+        {
             foreach (var group in Parse(text).Where(i => i.Get("DTSTART") != null).GroupBy(i => i.Value("UID") ?? Guid.NewGuid().ToString()))
             {
                 try { AddGroup(result, group, calendarId, from, to, budget); }
@@ -69,7 +74,6 @@ namespace Calio
                 catch (OverflowException) { }
                 catch (ArgumentException) { }
             }
-            return result;
         }
 
         static void AddGroup(List<CalEvent> result, IEnumerable<Item> group, string calendarId, DateTime from, DateTime to, Budget budget)
@@ -85,7 +89,7 @@ namespace Calio
             foreach (var item in overrides.Values)
             {
                 var start = ParseStamp(item.Get("DTSTART"));
-                Add(result, item, start, start.Wall, calendarId, from, to, true);
+                Add(result, item, start, start.Wall, calendarId, from, to, item.Value("RECURRENCE-ID").Trim());
             }
         }
 
@@ -106,7 +110,8 @@ namespace Calio
             {
                 var local = start.ToLocal(wall);
                 if (skip.Contains(local) || overrides.ContainsKey(local)) continue;
-                Add(result, item, start, wall, calendarId, from, to, recurring);
+                Add(result, item, start, wall, calendarId, from, to, !recurring ? null
+                    : wall.ToString(start.DateOnly ? "yyyyMMdd" : "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture) + (start.Utc ? "Z" : ""));
             }
         }
 
@@ -133,7 +138,7 @@ namespace Calio
             return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(value.Wall, DateTimeKind.Utc), target.Zone ?? TimeZoneInfo.Local);
         }
 
-        static void Add(List<CalEvent> result, Item item, Stamp start, DateTime wall, string calendarId, DateTime from, DateTime to, bool recurring)
+        static void Add(List<CalEvent> result, Item item, Stamp start, DateTime wall, string calendarId, DateTime from, DateTime to, string recurringId)
         {
             if (string.Equals(item.Value("STATUS"), "CANCELLED", StringComparison.OrdinalIgnoreCase)) return;
             var localStart = start.ToLocal(wall);
@@ -157,7 +162,7 @@ namespace Calio
                 Id = (item.Value("UID") ?? "") + "@" + localStart.ToString("s", CultureInfo.InvariantCulture),
                 CalendarId = calendarId, Title = title == "" ? "Busy" : title,
                 Location = location, Description = description, Start = localStart, End = localEnd, AllDay = start.DateOnly,
-                Recurring = recurring, Locked = true, Reminders = item.Alarms.ToList(),
+                Recurring = recurringId != null, RecurringId = recurringId, HasGuests = item.Get("ATTENDEE") != null, Locked = true, Reminders = item.Alarms.ToList(),
                 JoinUrl = Text.FindMeeting(item.Text("X-GOOGLE-CONFERENCE"), item.Text("URL"), location, description)
             });
         }
@@ -187,15 +192,21 @@ namespace Calio
             return items;
         }
 
-        static Prop ParseLine(string line)
+        /// <summary>The colon that ends the property name and its parameters; quoted parameters may contain others.</summary>
+        internal static int ColonOf(string line)
         {
             bool quoted = false;
-            int colon = -1;
-            for (int i = 0; i < line.Length && colon < 0; i++)
+            for (int i = 0; i < line.Length; i++)
             {
                 if (line[i] == '"') quoted = !quoted;
-                else if (line[i] == ':' && !quoted) colon = i;
+                else if (line[i] == ':' && !quoted) return i;
             }
+            return -1;
+        }
+
+        static Prop ParseLine(string line)
+        {
+            int colon = ColonOf(line);
             if (colon < 0) return null;
             var head = Regex.Matches(line.Substring(0, colon), @"(?:[^;""]|""[^""]*"")+").Cast<Match>().Select(m => m.Value).ToList();
             if (head.Count == 0) return null;

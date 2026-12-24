@@ -81,6 +81,7 @@ namespace Calio
         {
             this.store = store;
             InitializeComponent();
+            CalendarBox.SelectionChanged += (s, e) => UpdateMore();
             today = selected = DateTime.Today;
             month = FirstOf(today);
             collapsed = Settings.Current.CalendarCollapsed;
@@ -552,14 +553,38 @@ namespace Calio
             AddDetail("\uE707", ev.Location == ev.JoinUrl ? null : ev.Location);
             AddDetail("\uE8EE", ev.Recurring ? (ev.Locked ? "Repeats" : "Repeats. Changes here affect only this occurrence.") : null);
             AddDetail("\uEA8F", string.Join(", ", store.RemindersOf(ev).OrderBy(m => m).Select(Text.Reminder)));
-            AddDetail("\uE716", ev.HasGuests ? "Has guests. Calio doesn't email them about changes." : null);
+            AddDetail("\uE716", GuestNote(ev));
             var calendar = store.CalendarOf(ev);
             AddDetail("\uE787", calendar == null ? null : calendar.Name + (ev.Locked ? " (read-only)" : ""));
             AddDetail("\uE8E4", Text.Plain(ev.Description));
             EditButton.Visibility = DeleteButton.Visibility = ev.Locked ? Visibility.Collapsed : Visibility.Visible;
-            WebButton.Visibility = calendar != null && calendar.Source != "local" ? Visibility.Visible : Visibility.Collapsed;
+            WebButton.Visibility = calendar != null && (ev.HtmlLink != null || IsGoogle(calendar)) ? Visibility.Visible : Visibility.Collapsed;
             UpdateDeleteButton();
             ShowPane(DetailView);
+        }
+
+        string GuestNote(CalEvent ev)
+        {
+            if (!ev.HasGuests) return null;
+            var calendar = store.CalendarOf(ev);
+            if (ev.Locked || calendar == null) return "Has guests";
+            return calendar.Source == "microsoft" ? "Has guests. Outlook emails them about changes." : "Has guests. Calio doesn't email them about changes.";
+        }
+
+        bool IsGoogle(CalendarInfo calendar)
+        {
+            if (calendar.Source == "google") return true;
+            var feed = store.Vault.Feeds.FirstOrDefault(f => f.Id == calendar.Id);
+            return feed != null && feed.Url.StartsWith("https://calendar.google.com/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>More details opens the service's own page: for a new event that only works with Google.</summary>
+        void UpdateMore()
+        {
+            var calendar = CalendarBox.SelectedItem as CalendarInfo;
+            bool show = original != null ? original.HtmlLink != null
+                : calendar != null && (calendar.Source == "google" || store.Demo || (calendar.Source == "local" && store.Calendars.Any(IsGoogle)));
+            MoreButton.Visibility = show ? Visibility.Visible : Visibility.Hidden;
         }
 
         void UpdateDeleteButton()
@@ -626,7 +651,7 @@ namespace Calio
 
             var calendar = ev == null ? null : store.CalendarOf(ev);
             var choices = store.Calendars.Where(c => c.Writable && (calendar == null || c.Id == calendar.Id
-                || (!ev.Recurring && c.Source == calendar.Source && c.Account == calendar.Account))).ToList();
+                || (!ev.Recurring && (c.Source == "google" || c.Source == "local") && c.Source == calendar.Source && c.Account == calendar.Account))).ToList();
             CalendarBox.ItemsSource = choices;
             CalendarBox.SelectedItem = calendar ?? choices.FirstOrDefault(c => c.Id == Settings.Current.LastCalendar) ?? choices.FirstOrDefault();
             CalendarBox.IsEnabled = choices.Count > 1;
@@ -645,8 +670,7 @@ namespace Calio
             EndTime.ItemsSource = times;
             dateTarget = StartDate;
             ShowEditDates();
-            var google = store.Calendars.Any(c => c.Source == "google") || (ev != null && ev.HtmlLink != null);
-            MoreButton.Visibility = google || store.Vault.Feeds.Count > 0 || store.Demo ? Visibility.Visible : Visibility.Hidden;
+            UpdateMore();
             // On short screens the form needs the calendar's space.
             editorCollapsed = collapsed || MaxHeightDip < HeaderHeight + CalendarHeight + EditorHeight - 20;
             ShowPane(EditorView);
@@ -766,7 +790,7 @@ namespace Calio
         string GoogleUrl(string path, Dictionary<string, string> query)
         {
             query = query ?? new Dictionary<string, string>();
-            var account = store.Vault.Accounts.Select(a => a.Email).FirstOrDefault();
+            var account = store.Vault.Accounts.Where(a => a.Source == "google").Select(a => a.Email).FirstOrDefault();
             if (account != null) query["authuser"] = account;
             return "https://calendar.google.com/calendar/" + path + (query.Count == 0 ? "" : "?" + string.Join("&", query.Select(q => q.Key + "=" + Uri.EscapeDataString(q.Value))));
         }

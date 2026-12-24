@@ -15,6 +15,7 @@ namespace Calio
         static readonly Dictionary<string, Brush> Cache = new Dictionary<string, Brush>();
 
         public static bool Dark { get; private set; }
+        public static Color AccentColor { get; private set; }
         public static bool TaskbarDark { get { return ReadFlag("SystemUsesLightTheme") == 0; } }
 
         static int ReadFlag(string name)
@@ -62,7 +63,7 @@ namespace Calio
         public static void Apply(Settings settings)
         {
             Dark = settings.Theme == "Dark" || (settings.Theme != "Light" && ReadFlag("AppsUseLightTheme") == 0);
-            var accent = Accent(settings.Accent);
+            var accent = AccentColor = Accent(settings.Accent);
             double opacity = settings.Backdrop == "Off" ? 1 : settings.Opacity / 100.0;
             var surface = Dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF6, 0xF6, 0xF6);
             Set("Surface", Color.FromArgb((byte)(opacity * 255), surface.R, surface.G, surface.B));

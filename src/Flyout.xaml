@@ -120,7 +120,7 @@
                   <StackPanel x:Name="EmptyState" Margin="16,18,16,14" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource Icon}" FontSize="24" Text="&#xE787;" Foreground="{DynamicResource TextTertiary}"/>
                     <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource TextSecondary}"/>
-                    <Button x:Name="ConnectButton" Style="{StaticResource Standard}" Content="Connect Google Calendar" HorizontalAlignment="Center" Margin="0,12,0,0" Click="SettingsClick"/>
+                    <Button x:Name="ConnectButton" Style="{StaticResource Standard}" Content="Add a calendar" HorizontalAlignment="Center" Margin="0,12,0,0" Click="SettingsClick"/>
                   </StackPanel>
                   <ItemsControl x:Name="Agenda" Focusable="False"/>
                 </StackPanel>
@@ -132,7 +132,7 @@
                 <Button Style="{StaticResource IconButton}" AutomationProperties.Name="Back" Content="&#xE72B;" Click="BackClick"/>
                 <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource Subtle}" Height="32" AutomationProperties.Name="Delete event" Click="DeleteClick"/>
                 <Button x:Name="EditButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="Edit event" Content="&#xE70F;" Click="EditClick"/>
-                <Button x:Name="WebButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="Open in Google Calendar" Content="&#xE8A7;" Click="WebClick"/>
+                <Button x:Name="WebButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="Open on the web" Content="&#xE8A7;" Click="WebClick"/>
               </DockPanel>
               <TextBlock x:Name="DetailError" DockPanel.Dock="Bottom" Margin="16,4,16,10" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="Collapsed"/>
               <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Detail" Margin="16,4,16,12"/></ScrollViewer>
@@ -146,7 +146,7 @@
               <StackPanel DockPanel.Dock="Bottom" Margin="8,4,16,14">
                 <TextBlock x:Name="EditorError" Margin="8,0,0,6" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="Collapsed"/>
                 <DockPanel LastChildFill="False">
-                  <Button x:Name="MoreButton" Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="More details" ToolTip="Continue in Google Calendar" Click="MoreClick"/>
+                  <Button x:Name="MoreButton" Style="{StaticResource Subtle}" Height="30" Foreground="{DynamicResource Accent}" Content="More details" ToolTip="Continue on the web" Click="MoreClick"/>
                   <Button x:Name="SaveButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="Save" MinWidth="76" Click="SaveClick"/>
                   <Button DockPanel.Dock="Right" Style="{StaticResource Standard}" Content="Cancel" MinWidth="76" Margin="0,0,8,0" Click="CancelClick"/>
                 </DockPanel>

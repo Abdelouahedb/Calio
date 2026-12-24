@@ -6,10 +6,11 @@ Please use **Security > Report a vulnerability** on this repository instead of a
 
 ## How Calio protects your data
 
-- **Google sign-in** uses OAuth 2.0 in your own browser with PKCE and a state check. Calio never sees your password and never reads browser cookies.
-- **Permissions** are limited to calendar events and the list of your calendars.
-- **Storage:** sign-in tokens, the Google key, iCal links, local events and the offline cache are encrypted with Windows DPAPI for your Windows account. `settings.json` holds preferences only and isn't encrypted.
-- **Network:** calendar traffic is HTTPS only, and redirects to insecure addresses are refused. Calio contacts Google and the iCal addresses you add, and nothing else. There is no telemetry.
+- **Google and Microsoft sign-in** use OAuth 2.0 in your own browser with PKCE and a state check. Calio never sees your password and never reads browser cookies.
+- **iCloud and CalDAV** need a password, so use an app-specific one. Calio sends it only over HTTPS, and only to the server you entered, its subdomains or iCloud's own servers.
+- **Permissions** are limited to your calendars and their events.
+- **Storage:** sign-in tokens, app passwords, the Google key, iCal links, local events and the offline cache are encrypted with Windows DPAPI for your Windows account. `settings.json` holds preferences only and isn't encrypted.
+- **Network:** calendar traffic is HTTPS only, and redirects to insecure addresses are refused. Calio contacts only the calendar services and iCal addresses you add. There is no telemetry.
 - **Calendar content is untrusted:** malformed events are skipped, and the work one feed can cause is limited.
 - **Windows:** Calio runs without administrator rights and loads the Windows libraries it calls from System32 only. It has no third-party dependencies.
 

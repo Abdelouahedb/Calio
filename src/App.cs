@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -62,8 +61,8 @@ namespace Calio
             flyout.HotkeyPressed += flyout.Toggle;
             flyout.Prepare();
             SettingsView.Applied += ApplySystemSettings;
-            ApplySystemSettings();
             SetupTray();
+            ApplySystemSettings();
             ThreadPool.RegisterWaitForSingleObject(signal, (s, t) => Dispatcher.BeginInvoke(new Action(flyout.OpenFlyout)), null, -1, false);
             SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
             minute.Tick += (s, e) => EveryHalfMinute();
@@ -85,6 +84,8 @@ namespace Calio
         void ApplySystemSettings()
         {
             Hotkey.Register(flyout.Handle, Settings.Current.Hotkey);
+            DrawTrayIcon();
+            tray.Visible = Settings.Current.TrayIcon;
             if (Settings.Current.ClockClick && clockWatcher == null)
                 clockWatcher = new Native.ClockWatcher(() => Dispatcher.BeginInvoke(new Action(flyout.Toggle)));
             else if (!Settings.Current.ClockClick && clockWatcher != null) { clockWatcher.Dispose(); clockWatcher = null; }
@@ -108,26 +109,22 @@ namespace Calio
             var since = lastCheck;
             lastCheck = now;
             if (!Settings.Current.Notifications) return;
-            var seen = new HashSet<CalEvent>();
-            // Google allows reminders up to four weeks ahead.
-            for (int i = 0; i <= 28; i++)
-                foreach (var ev in store.On(now.Date.AddDays(i)))
-                {
-                    if (!seen.Add(ev) || ev.EffectiveEnd <= now) continue;
-                    if (!store.RemindersOf(ev).Any(m => ev.Start.AddMinutes(-m) > since && ev.Start.AddMinutes(-m) <= now)) continue;
-                    notified = ev;
-                    var when = ev.Start.Date == now.Date ? Fmt.Range(ev, now.Date) : Fmt.Relative(ev.Start) + ", " + Fmt.Range(ev, ev.Start.Date);
-                    tray.ShowBalloonTip(10000, ev.Title, when + (string.IsNullOrWhiteSpace(ev.Location) ? "" : "\n" + ev.Location), Forms.ToolTipIcon.None);
-                }
+            foreach (var ev in store.DueReminders(since, now))
+            {
+                notified = ev;
+                var when = ev.Start.Date == now.Date ? Fmt.Range(ev, now.Date) : Fmt.Relative(ev.Start) + ", " + Fmt.Range(ev, ev.Start.Date);
+                // Windows only shows a reminder from a visible icon, so a turned-off one appears just for that long.
+                tray.Visible = true;
+                tray.ShowBalloonTip(10000, ev.Title, when + (string.IsNullOrWhiteSpace(ev.Location) ? "" : "\n" + ev.Location), Forms.ToolTipIcon.None);
+            }
         }
 
         void SetupTray()
         {
-            DrawTrayIcon();
-            tray.Visible = true;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) flyout.Toggle(); };
             tray.MouseUp += (s, e) => { if (e.Button == Forms.MouseButtons.Right) ShowMenu(); };
-            tray.BalloonTipClicked += (s, e) => { if (notified != null) flyout.ShowEvent(notified); };
+            tray.BalloonTipClicked += (s, e) => { tray.Visible = Settings.Current.TrayIcon; if (notified != null) flyout.ShowEvent(notified); };
+            tray.BalloonTipClosed += (s, e) => tray.Visible = Settings.Current.TrayIcon;
         }
 
         void ShowMenu()
@@ -158,7 +155,8 @@ namespace Calio
         {
             trayDay = DateTime.Today;
             int size = Native.GetSystemMetricsForDpi(49, Native.GetDpiForSystem());
-            using (var bitmap = TrayBitmap(size, trayDay.Day, Theme.TaskbarDark ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A)))
+            var accent = Theme.AccentColor;
+            using (var bitmap = TrayIcon.Draw(Settings.Current.TrayStyle, size, trayDay.Day, Theme.TaskbarDark ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A), Color.FromArgb(accent.R, accent.G, accent.B)))
             {
                 var old = trayHandle;
                 trayHandle = bitmap.GetHicon();
@@ -166,42 +164,6 @@ namespace Calio
                 if (old != IntPtr.Zero) Native.DestroyIcon(old);
             }
             tray.Text = "Calio\n" + trayDay.ToString("D");
-        }
-
-        /// <summary>A line-style calendar page showing today's date, matching the taskbar's own icons.</summary>
-        internal static Bitmap TrayBitmap(int size, int day, Color color)
-        {
-            var bitmap = new Bitmap(size, size);
-            using (var g = Graphics.FromImage(bitmap))
-            using (var pen = new Pen(color, Math.Max(1, (float)Math.Round(size / 16f))))
-            using (var brush = new SolidBrush(color))
-            using (var font = new Font("Segoe UI", size * .52f, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var path = new GraphicsPath())
-            using (var digits = new GraphicsPath())
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                float w = pen.Width, r = size * .2f, x = w / 2, y = w / 2, s = size - w;
-                path.AddArc(x, y, 2 * r, 2 * r, 180, 90);
-                path.AddArc(x + s - 2 * r, y, 2 * r, 2 * r, 270, 90);
-                path.AddArc(x + s - 2 * r, y + s - 2 * r, 2 * r, 2 * r, 0, 90);
-                path.AddArc(x, y + s - 2 * r, 2 * r, 2 * r, 90, 90);
-                path.CloseFigure();
-                g.DrawPath(pen, path);
-                float bar = (float)Math.Round(size * .2f);
-                g.SetClip(path);
-                g.FillRectangle(brush, 0, 0, size, bar);
-                g.ResetClip();
-                digits.AddString(day.ToString(), font.FontFamily, (int)System.Drawing.FontStyle.Bold, size * .56f, PointF.Empty, StringFormat.GenericTypographic);
-                var box = digits.GetBounds();
-                using (var move = new Matrix())
-                {
-                    move.Translate((size - box.Width) / 2 - box.X, bar + (size - w - bar - box.Height) / 2 - box.Y);
-                    digits.Transform(move);
-                }
-                g.FillPath(brush, digits);
-            }
-            return bitmap;
         }
     }
 }

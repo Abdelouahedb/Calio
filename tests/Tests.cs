@@ -11,7 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Calio;
 
-static class Tests
+static partial class Tests
 {
     static int failures;
 
@@ -142,7 +142,7 @@ static class Tests
         GoogleClient.RevokeUrl = root + "/revoke";
         GoogleClient.ApiBase = root;
         string opened = null;
-        GoogleClient.OpenBrowser = url => {
+        OAuthProvider.OpenBrowser = url => {
             opened = url;
             var q = url.Split('?')[1].Split('&').Select(p => p.Split('=')).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
             Task.Run(async () => {
@@ -158,7 +158,7 @@ static class Tests
         var store = new Store();
         store.Load();
         store.SetClient("id.apps.googleusercontent.com", "shh");
-        await store.SignInAsync(CancellationToken.None);
+        await store.SignInAsync(store.Google, CancellationToken.None);
         while (store.Syncing) await Task.Delay(20);
         Check("PKCE used", opened.Contains("code_challenge_method=S256"), true);
         Check("code exchanged", Log.Any(l => l.Contains("code=c0de") && l.Contains("code_verifier=")), true);
@@ -273,6 +273,10 @@ static class Tests
             Parsing();
             Rename();
             Hostile();
+            Tray();
+            Reminders();
+            Outlook().Wait();
+            CalDav().Wait();
             Google().Wait();
         }
         finally { if (Directory.Exists(Files.Folder)) Directory.Delete(Files.Folder, true); }

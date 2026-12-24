@@ -18,9 +18,13 @@ namespace Calio
         public string Color { get { return color; } set { color = Text.SafeColor(value); } }
         public string Source { get; set; }
         public string Account { get; set; }
+        /// <summary>The owner's address, where the service gives one.</summary>
+        public string Owner { get; set; }
         public bool Writable { get; set; }
         public bool Primary { get; set; }
         public List<int> DefaultReminders { get; set; }
+
+        internal bool Online { get { return Source == "google" || Source == "microsoft" || Source == "caldav"; } }
 
         public CalendarInfo() { DefaultReminders = new List<int>(); }
         public override string ToString() { return Name; }
@@ -28,7 +32,7 @@ namespace Calio
 
     public class CalEvent
     {
-        public string Id, CalendarId, Title, Location, Description, Color, HtmlLink, JoinUrl, RecurringId, ETag;
+        public string Id, CalendarId, Title, Location, Description, Color, HtmlLink, JoinUrl, RecurringId, ETag, Href;
         public DateTime Start, End;
         public bool AllDay, Recurring, HasGuests, Locked, UseDefaultReminders;
         public List<int> Reminders = new List<int>();
@@ -49,7 +53,7 @@ namespace Calio
         {
             return new Dictionary<string, object> {
                 {"id", Id}, {"cal", CalendarId}, {"title", Title}, {"loc", Location}, {"desc", Description},
-                {"color", Color}, {"link", HtmlLink}, {"join", JoinUrl}, {"rid", RecurringId}, {"etag", ETag},
+                {"color", Color}, {"link", HtmlLink}, {"join", JoinUrl}, {"rid", RecurringId}, {"etag", ETag}, {"href", Href},
                 {"start", Start.ToString("s", CultureInfo.InvariantCulture)}, {"end", End.ToString("s", CultureInfo.InvariantCulture)},
                 {"allDay", AllDay}, {"rec", Recurring}, {"guests", HasGuests}, {"locked", Locked},
                 {"defRem", UseDefaultReminders}, {"rem", Reminders}
@@ -61,7 +65,7 @@ namespace Calio
             return new CalEvent {
                 Id = d.Str("id"), CalendarId = d.Str("cal"), Title = d.Str("title"), Location = d.Str("loc"),
                 Description = d.Str("desc"), Color = d.Str("color") == null ? null : Text.SafeColor(d.Str("color")), HtmlLink = d.Str("link"), JoinUrl = d.Str("join"),
-                RecurringId = d.Str("rid"), ETag = d.Str("etag"),
+                RecurringId = d.Str("rid"), ETag = d.Str("etag"), Href = d.Str("href"),
                 Start = DateTime.Parse(d.Str("start"), CultureInfo.InvariantCulture),
                 End = DateTime.Parse(d.Str("end"), CultureInfo.InvariantCulture),
                 AllDay = d.Bool("allDay"), Recurring = d.Bool("rec"), HasGuests = d.Bool("guests"), Locked = d.Bool("locked"),

@@ -1,60 +1,20 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 
 namespace Calio
 {
-    public class GoogleAccount
-    {
-        public string Email { get; set; }
-        public string RefreshToken { get; set; }
-        public bool NeedsSignIn { get; set; }
-        internal string AccessToken;
-        internal DateTime Expires;
-    }
-
-    class FriendlyException : Exception
-    {
-        public readonly int Status;
-        public FriendlyException(string message, int status = 0) : base(message) { Status = status; }
-    }
-
-    static class Edge
-    {
-        public static void Open(string url)
-        {
-            Uri uri;
-            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != "https") return;
-            string path = null;
-            foreach (var hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
-                using (var key = hive.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"))
-                    if (path == null && key != null) path = key.GetValue(null) as string;
-            if (path != null && File.Exists(path)) Process.Start(new ProcessStartInfo(path, "\"" + uri.AbsoluteUri.Replace("\\", "%5C") + "\"") { UseShellExecute = false });
-            else Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-        }
-    }
-
     /// <summary>Official Google OAuth 2.0 (installed app, PKCE, loopback redirect) and Calendar API v3.</summary>
-    class GoogleClient
+    class GoogleClient : OAuthProvider
     {
         internal static string AuthUrl = "https://accounts.google.com/o/oauth2/v2/auth";
         internal static string TokenUrl = "https://oauth2.googleapis.com/token";
         internal static string RevokeUrl = "https://oauth2.googleapis.com/revoke";
         internal static string ApiBase = "https://www.googleapis.com/calendar/v3";
-        internal static Action<string> OpenBrowser = Edge.Open;
-        const string Scopes = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+        const string CalendarScopes = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly";
 
         // Google's event palette; the API only returns these as numeric ids.
         static readonly Dictionary<string, string> EventColors = new Dictionary<string, string> {
@@ -62,170 +22,40 @@ namespace Calio
             {"7","#039BE5"},{"8","#616161"},{"9","#3F51B5"},{"10","#0B8043"},{"11","#D50000"}
         };
 
-        readonly HttpClient http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) {
-            Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 64000000
-        };
-        public string ClientId, ClientSecret;
-
-        public bool Configured { get { return !string.IsNullOrEmpty(ClientId) && !string.IsNullOrEmpty(ClientSecret); } }
-
-        static string Random64(int bytes)
+        public override bool Configured { get { return !string.IsNullOrEmpty(ClientId) && !string.IsNullOrEmpty(ClientSecret); } }
+        protected override string Service { get { return "Google"; } }
+        protected override string SourceName { get { return "google"; } }
+        protected override string AuthAddress { get { return AuthUrl; } }
+        protected override string TokenAddress { get { return TokenUrl; } }
+        protected override string Scopes { get { return CalendarScopes; } }
+        protected override string RedirectHost { get { return "127.0.0.1"; } }
+        protected override Dictionary<string, string> AuthExtras
         {
-            var data = new byte[bytes];
-            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(data);
-            return Base64Url(data);
+            get { return new Dictionary<string, string> { {"access_type", "offline"}, {"prompt", "consent select_account"} }; }
         }
 
-        static string Base64Url(byte[] data) { return Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+        protected override string AddressOf(CalendarInfo primary) { return primary == null || !primary.Primary ? null : primary.RemoteId; }
 
-        static string Query(Dictionary<string, string> values)
+        protected override void CheckGranted(Dictionary<string, object> token)
         {
-            return string.Join("&", values.Where(p => p.Value != null).Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value)));
+            if (!(token.Str("scope") ?? Scopes).Contains("calendar.events"))
+                throw new FriendlyException("Calendar access wasn't granted. Sign in again and tick both calendar permissions.");
         }
 
-        public async Task<GoogleAccount> SignInAsync(CancellationToken cancel)
+        public override Task RevokeAsync(Account account)
         {
-            var verifier = Random64(48);
-            var state = Random64(24);
-            string challenge;
-            using (var sha = SHA256.Create()) challenge = Base64Url(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
-            var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            try
-            {
-                var redirect = "http://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
-                OpenBrowser(AuthUrl + "?" + Query(new Dictionary<string, string> {
-                    {"client_id", ClientId}, {"redirect_uri", redirect}, {"response_type", "code"}, {"scope", Scopes},
-                    {"code_challenge", challenge}, {"code_challenge_method", "S256"}, {"state", state},
-                    {"access_type", "offline"}, {"prompt", "consent select_account"}
-                }));
-                string code;
-                using (cancel.Register(listener.Stop))
-                {
-                    try { code = await WaitForCode(listener, state); }
-                    catch (Exception)
-                    {
-                        if (cancel.IsCancellationRequested) throw new FriendlyException("Sign-in was cancelled or timed out.");
-                        throw;
-                    }
-                }
-                var token = await TokenRequest(new Dictionary<string, string> {
-                    {"client_id", ClientId}, {"client_secret", ClientSecret}, {"code", code}, {"code_verifier", verifier},
-                    {"grant_type", "authorization_code"}, {"redirect_uri", redirect}
-                });
-                if (!(token.Str("scope") ?? Scopes).Contains("calendar.events"))
-                    throw new FriendlyException("Calendar access wasn't granted. Sign in again and tick both calendar permissions.");
-                var account = new GoogleAccount { RefreshToken = token.Str("refresh_token") };
-                if (account.RefreshToken == null) throw new FriendlyException("Google didn't return a long-term sign-in. Please try again.");
-                Remember(account, token);
-                var calendars = await GetCalendarsAsync(account);
-                var primary = calendars.FirstOrDefault(c => c.Primary);
-                account.Email = primary == null ? "Google account" : primary.RemoteId;
-                return account;
-            }
-            finally { listener.Stop(); }
+            return Post(RevokeUrl, new Dictionary<string, string> { { "token", account.RefreshToken } });
         }
 
-        static async Task<string> WaitForCode(TcpListener listener, string state)
+        protected override Exception Failure(int status, Dictionary<string, object> reply)
         {
-            while (true)
-                using (var client = await listener.AcceptTcpClientAsync())
-                {
-                    client.ReceiveTimeout = 5000;
-                    var stream = client.GetStream();
-                    var buffer = new byte[8192];
-                    var read = stream.ReadAsync(buffer, 0, buffer.Length);
-                    // Browsers open speculative connections that never send anything.
-                    if (await Task.WhenAny(read, Task.Delay(3000)) != read || read.IsFaulted) continue;
-                    var line = Encoding.ASCII.GetString(buffer, 0, read.Result).Split('\r')[0].Split(' ');
-                    if (line.Length < 2) continue;
-                    int mark = line[1].IndexOf('?');
-                    var query = (mark < 0 ? "" : line[1].Substring(mark + 1)).Split('&').Select(p => p.Split('='))
-                        .Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => Uri.UnescapeDataString(g.First()[1].Replace('+', ' ')));
-                    bool ours = query.ContainsKey("state") && query["state"] == state;
-                    bool ok = ours && query.ContainsKey("code");
-                    var body = "<!doctype html><meta charset=utf-8><title>Calio</title><body style=\"font:16px 'Segoe UI Variable','Segoe UI';display:grid;place-items:center;height:90vh;background:#202020;color:#fff\"><div><h2>"
-                        + (ok ? "Calio is connected" : "Sign-in didn't finish") + "</h2><p>You can close this tab.</p></div>";
-                    var bytes = Encoding.UTF8.GetBytes("HTTP/1.1 " + (ours ? "200 OK" : "404 Not Found")
-                        + "\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\nContent-Length: " + Encoding.UTF8.GetByteCount(body) + "\r\n\r\n" + body);
-                    await stream.WriteAsync(bytes, 0, bytes.Length);
-                    if (ok) return query["code"];
-                    if (ours) throw new FriendlyException("Google sign-in was declined.");
-                }
+            var message = reply.Dict("error").Str("message");
+            if (status == 403 && message != null && message.Contains("has not been used"))
+                return new FriendlyException("Enable the Google Calendar API in your Google Cloud project.", status);
+            return new FriendlyException("Google Calendar: " + (message ?? "error " + status), status);
         }
 
-        async Task<Dictionary<string, object>> TokenRequest(Dictionary<string, string> form)
-        {
-            using (var response = await http.PostAsync(TokenUrl, new FormUrlEncodedContent(form)))
-            {
-                var json = SafeRead(await response.Content.ReadAsStringAsync());
-                if (response.IsSuccessStatusCode) return json;
-                var error = json.Str("error");
-                if (error == "invalid_grant") throw new FriendlyException("Google sign-in expired. Sign in again in Settings.", 401);
-                if (error == "invalid_client") throw new FriendlyException("Google rejected the client ID or secret. Check them in Settings.");
-                throw new FriendlyException("Google sign-in failed (" + (error ?? ((int)response.StatusCode).ToString()) + ").", (int)response.StatusCode);
-            }
-        }
-
-        static Dictionary<string, object> SafeRead(string text)
-        {
-            try { return Json.Read(text); }
-            catch (ArgumentException) { return new Dictionary<string, object>(); }
-        }
-
-        static void Remember(GoogleAccount account, Dictionary<string, object> token)
-        {
-            account.AccessToken = token.Str("access_token");
-            account.Expires = DateTime.UtcNow.AddSeconds(Convert.ToInt32(token.Get("expires_in") ?? 3600) - 60);
-            account.NeedsSignIn = false;
-        }
-
-        public async Task RevokeAsync(GoogleAccount account)
-        {
-            using (await http.PostAsync(RevokeUrl, new FormUrlEncodedContent(new Dictionary<string, string> { { "token", account.RefreshToken } }))) { }
-        }
-
-        async Task<Dictionary<string, object>> Call(GoogleAccount account, HttpMethod method, string path, object body = null, string etag = null)
-        {
-            for (int attempt = 0; ; attempt++)
-            {
-                if (account.AccessToken == null || DateTime.UtcNow >= account.Expires)
-                {
-                    try
-                    {
-                        Remember(account, await TokenRequest(new Dictionary<string, string> {
-                            {"client_id", ClientId}, {"client_secret", ClientSecret}, {"refresh_token", account.RefreshToken}, {"grant_type", "refresh_token"}
-                        }));
-                    }
-                    catch (FriendlyException e)
-                    {
-                        if (e.Status == 401) account.NeedsSignIn = true;
-                        throw;
-                    }
-                }
-                using (var request = new HttpRequestMessage(method, ApiBase + path))
-                {
-                    request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.AccessToken);
-                    if (etag != null) request.Headers.TryAddWithoutValidation("If-Match", etag);
-                    if (body != null) request.Content = new StringContent(Json.Write(body), Encoding.UTF8, "application/json");
-                    using (var response = await http.SendAsync(request))
-                    {
-                        var text = await response.Content.ReadAsStringAsync();
-                        if (response.IsSuccessStatusCode) return text == "" ? null : await Task.Run(() => SafeRead(text));
-                        int status = (int)response.StatusCode;
-                        if (status == 401 && attempt == 0) { account.AccessToken = null; continue; }
-                        if (status == 412) throw new FriendlyException("This event changed in Google Calendar. It has been refreshed; please try again.", status);
-                        if (status == 404 || status == 410) throw new FriendlyException("This event no longer exists in Google Calendar.", status);
-                        var message = SafeRead(text).Dict("error").Str("message");
-                        if (status == 403 && message != null && message.Contains("has not been used"))
-                            throw new FriendlyException("Enable the Google Calendar API in your Google Cloud project.", status);
-                        throw new FriendlyException("Google Calendar: " + (message ?? "error " + status), status);
-                    }
-                }
-            }
-        }
-
-        async Task<List<Dictionary<string, object>>> Pages(GoogleAccount account, string path, Dictionary<string, string> query)
+        async Task<List<Dictionary<string, object>>> Pages(Account account, string path, Dictionary<string, string> query)
         {
             var items = new List<Dictionary<string, object>>();
             string page = null;
@@ -239,13 +69,13 @@ namespace Calio
             return items;
         }
 
-        public async Task<List<CalendarInfo>> GetCalendarsAsync(GoogleAccount account)
+        public override async Task<List<CalendarInfo>> GetCalendarsAsync(Account account)
         {
-            var items = await Pages(account, "/users/me/calendarList", new Dictionary<string, string> { { "maxResults", "250" } });
+            var items = await Pages(account, ApiBase + "/users/me/calendarList", new Dictionary<string, string> { { "maxResults", "250" } });
             return items.Select(c => {
                 var role = c.Str("accessRole");
                 return new CalendarInfo {
-                    Id = "google:" + account.Email + ":" + c.Str("id"), RemoteId = c.Str("id"), Source = "google", Account = account.Email,
+                    Id = "google:" + account.Email + ":" + c.Str("id"), RemoteId = c.Str("id"), Source = "google", Account = account.Key,
                     Name = c.Str("summaryOverride") ?? c.Str("summary"), Color = c.Str("backgroundColor") ?? "#4285F4",
                     Primary = c.Bool("primary"), Writable = role == "owner" || role == "writer",
                     DefaultReminders = Popups(c.Dicts("defaultReminders"))
@@ -260,9 +90,9 @@ namespace Calio
 
         static string Utc(DateTime local) { return local.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture); }
 
-        static string EventsPath(CalendarInfo calendar) { return "/calendars/" + Uri.EscapeDataString(calendar.RemoteId) + "/events"; }
+        static string EventsPath(CalendarInfo calendar) { return ApiBase + "/calendars/" + Uri.EscapeDataString(calendar.RemoteId) + "/events"; }
 
-        public async Task<List<CalEvent>> GetEventsAsync(GoogleAccount account, CalendarInfo calendar, DateTime from, DateTime to)
+        public override async Task<List<CalEvent>> GetEventsAsync(Account account, CalendarInfo calendar, DateTime from, DateTime to)
         {
             var items = await Pages(account, EventsPath(calendar), new Dictionary<string, string> {
                 {"singleEvents", "true"}, {"maxResults", "2500"}, {"timeMin", Utc(from)}, {"timeMax", Utc(to)}
@@ -310,7 +140,7 @@ namespace Calio
             };
         }
 
-        public async Task<CalEvent> SaveAsync(GoogleAccount account, CalendarInfo calendar, CalEvent ev, CalEvent original, CalendarInfo originalCalendar)
+        public override async Task<CalEvent> SaveAsync(Account account, CalendarInfo calendar, CalEvent ev, CalEvent original, CalendarInfo originalCalendar)
         {
             var body = new Dictionary<string, object>();
             if (original == null || ev.Title != original.Title) body["summary"] = ev.Title;
@@ -338,7 +168,7 @@ namespace Calio
             return ToEvent(await Call(account, new HttpMethod("PATCH"), EventsPath(calendar) + "/" + Uri.EscapeDataString(ev.Id), body, etag), calendar);
         }
 
-        public Task DeleteAsync(GoogleAccount account, CalendarInfo calendar, CalEvent ev)
+        public override Task DeleteAsync(Account account, CalendarInfo calendar, CalEvent ev)
         {
             return Call(account, HttpMethod.Delete, EventsPath(calendar) + "/" + Uri.EscapeDataString(ev.Id));
         }

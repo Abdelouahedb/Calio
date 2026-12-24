@@ -18,7 +18,7 @@ Two-way sync uses Google's official sign-in. Google requires every app to have a
 
 ## 3. Sign in
 
-1. In Calio, open **Settings** and select **Import JSON**. Choose the file you downloaded. You can also paste the client ID and secret.
+1. In Calio, open **Settings > Add account > Google Calendar** and select **Import JSON**. Choose the file you downloaded. You can also paste the client ID and secret.
 2. Select **Sign in with Google**. Edge opens.
 3. Choose your account and allow both calendar permissions.
 4. When Edge says "Calio is connected", close the tab. Your calendars appear within a few seconds.
@@ -47,6 +47,6 @@ Use the standard setup:
 
 1. In Edge, open Google Calendar **Settings** and select your calendar on the left.
 2. Under **Integrate calendar**, copy **Secret address in iCal format**.
-3. Paste it into Calio under **Settings > Add by iCal link** and select **Add**.
+3. Paste it into Calio under **Settings > Add account > iCal link** and select **Add**.
 
 Google can take several hours to update this feed. Treat the link like a password.

@@ -89,6 +89,8 @@ namespace Calio
         public bool Pinned { get; set; }
         public bool ClockClick { get; set; }
         public bool CalendarCollapsed { get; set; }
+        public bool TrayIcon { get; set; }
+        public string TrayStyle { get; set; }
         public string LastCalendar { get; set; }
         public List<string> Hidden { get; set; }
 
@@ -99,6 +101,7 @@ namespace Calio
         {
             Theme = "System"; Backdrop = "Acrylic"; Opacity = 60; ShowSeconds = true; Use24Hour = true;
             FirstDay = 1; SyncMinutes = 5; Notifications = true; Hotkey = "Win+Alt+C";
+            TrayIcon = true; TrayStyle = "Tile";
             Hidden = new List<string>();
         }
 

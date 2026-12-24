@@ -23,9 +23,10 @@ namespace Calio
     {
         public string ClientId { get; set; }
         public string ClientSecret { get; set; }
-        public List<GoogleAccount> Accounts { get; set; }
+        public string MicrosoftClientId { get; set; }
+        public List<Account> Accounts { get; set; }
         public List<Feed> Feeds { get; set; }
-        public Vault() { Accounts = new List<GoogleAccount>(); Feeds = new List<Feed>(); }
+        public Vault() { Accounts = new List<Account>(); Feeds = new List<Feed>(); }
     }
 
     /// <summary>Holds calendars and events. All state is touched on the UI thread only.</summary>
@@ -35,6 +36,8 @@ namespace Calio
         const int MaxFeedBytes = 32000000;
 
         readonly GoogleClient google = new GoogleClient();
+        readonly OutlookClient outlook = new OutlookClient();
+        readonly CalDavClient calDav = new CalDavClient();
         readonly HttpClient http = new HttpClient(new HttpClientHandler {
             AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         }) { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = MaxFeedBytes };
@@ -52,6 +55,7 @@ namespace Calio
         public bool Demo;
         public bool Syncing { get { return running != null; } }
         public GoogleClient Google { get { return google; } }
+        public OutlookClient Outlook { get { return outlook; } }
         public event Action Changed = delegate { };
 
         public Store()
@@ -59,6 +63,8 @@ namespace Calio
             var month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             From = month.AddMonths(-3);
             To = month.AddMonths(13);
+            google.TokenChanged += SaveVault;
+            outlook.TokenChanged += SaveVault;
         }
 
         public void Load()
@@ -68,6 +74,7 @@ namespace Calio
             else ImportOldLink();
             google.ClientId = Vault.ClientId;
             google.ClientSecret = Vault.ClientSecret;
+            outlook.ClientId = string.IsNullOrEmpty(Vault.MicrosoftClientId) ? OutlookClient.BuiltInClientId : Vault.MicrosoftClientId;
 
             var local = Files.ReadSecret("local.bin");
             events[CalendarInfo.LocalId] = new List<CalEvent>();
@@ -113,18 +120,18 @@ namespace Calio
         {
             if (Demo) return;
             var calendars = Calendars.ToList();
-            var googleEvents = Calendars.Where(c => c.Source == "google" && events.ContainsKey(c.Id)).SelectMany(c => events[c.Id]).ToList();
+            var online = Calendars.Where(c => c.Online && events.ContainsKey(c.Id)).SelectMany(c => events[c.Id]).ToList();
             var feeds = feedText.ToList();
             await Task.Run(() => Files.WriteSecret("cache.bin", Json.Write(new Dictionary<string, object> {
-                {"calendars", Json.Write(calendars)}, {"events", googleEvents.Select(e => e.ToDict()).ToList()},
+                {"calendars", Json.Write(calendars)}, {"events", online.Select(e => e.ToDict()).ToList()},
                 {"feeds", feeds.Select(f => new Dictionary<string, object> { {"id", f.Key}, {"text", f.Value} }).ToList()}
             })));
         }
 
-        void RebuildCalendars(IEnumerable<CalendarInfo> googleCalendars = null)
+        void RebuildCalendars(IEnumerable<CalendarInfo> online = null)
         {
-            var emails = Vault.Accounts.Select(a => a.Email).ToList();
-            var list = (googleCalendars ?? Calendars.Where(c => c.Source == "google" && emails.Contains(c.Account))).ToList();
+            var keys = Vault.Accounts.Select(a => a.Key).ToList();
+            var list = (online ?? Calendars.Where(c => c.Online && keys.Contains(c.Account))).ToList();
             list.AddRange(Vault.Feeds.Select(f => new CalendarInfo { Id = f.Id, Name = f.Name, Color = f.Color, Source = "ical" }));
             list.Add(new CalendarInfo { Id = CalendarInfo.LocalId, Name = "On this PC", Color = "#7986CB", Source = "local", Writable = true });
             Calendars = list;
@@ -193,6 +200,14 @@ namespace Calio
             return ev.UseDefaultReminders && calendar != null ? calendar.DefaultReminders : ev.Reminders;
         }
 
+        /// <summary>Events with a reminder that fell due after one check and by the next.</summary>
+        public List<CalEvent> DueReminders(DateTime since, DateTime now)
+        {
+            // Google allows reminders up to four weeks ahead.
+            return Enumerable.Range(0, 29).SelectMany(i => On(now.Date.AddDays(i))).Distinct()
+                .Where(e => e.EffectiveEnd > now && RemindersOf(e).Any(m => e.Start.AddMinutes(-m) > since && e.Start.AddMinutes(-m) <= now)).ToList();
+        }
+
         /// <summary>Loads months outside the cached window when the user browses that far.</summary>
         public void EnsureRange(DateTime month)
         {
@@ -243,13 +258,13 @@ namespace Calio
             {
                 try
                 {
-                    if (account.NeedsSignIn) throw new FriendlyException("Google sign-in expired. Sign in again in Settings.");
-                    var calendars = await google.GetCalendarsAsync(account);
+                    if (account.NeedsSignIn) throw new FriendlyException(ProviderOf(account).NameOf(account) + " sign-in expired. Sign in again in Settings.");
+                    var calendars = await ProviderOf(account).GetCalendarsAsync(account);
                     if (!Vault.Accounts.Contains(account)) continue;
-                    RebuildCalendars(Calendars.Where(c => c.Source == "google" && c.Account != account.Email).Concat(calendars).ToList());
+                    RebuildCalendars(Vault.Accounts.SelectMany(a => a == account ? calendars : Calendars.Where(c => c.Online && c.Account == a.Key)).ToList());
                     foreach (var calendar in calendars.Where(IsVisible))
                     {
-                        var fresh = await google.GetEventsAsync(account, calendar, from, to);
+                        var fresh = await ProviderOf(account).GetEventsAsync(account, calendar, from, to);
                         if (again || !Vault.Accounts.Contains(account)) break;
                         events[calendar.Id] = fresh;
                     }
@@ -282,7 +297,37 @@ namespace Calio
             return e.Message;
         }
 
-        // ---- Google accounts
+        // ---- Accounts
+
+        public Provider ProviderOf(Account account)
+        {
+            return account.Source == "microsoft" ? outlook : account.Source == "caldav" ? (Provider)calDav : google;
+        }
+
+        public void SetOutlookClient(string id)
+        {
+            outlook.ClientId = Vault.MicrosoftClientId = id.Trim();
+            SaveVault();
+        }
+
+        public async Task ConnectCalDavAsync(string server, string user, string password)
+        {
+            Account account;
+            try { account = await calDav.ConnectAsync(server, user, password); }
+            catch (HttpRequestException) { throw new FriendlyException("Couldn't reach that server. Check the address and your connection."); }
+            catch (TaskCanceledException) { throw new FriendlyException("The server took too long to respond."); }
+            AddAccount(account);
+        }
+
+        void AddAccount(Account account)
+        {
+            Vault.Accounts.RemoveAll(a => a.Key == account.Key);
+            Vault.Accounts.Add(account);
+            SaveVault();
+            // New events should now go to the connected calendar rather than stay on this PC.
+            if (Settings.Current.LastCalendar == CalendarInfo.LocalId) { Settings.Current.LastCalendar = null; Settings.Current.Save(); }
+            SyncInBackground();
+        }
 
         public void SetClient(string id, string secret)
         {
@@ -291,22 +336,15 @@ namespace Calio
             SaveVault();
         }
 
-        public async Task SignInAsync(CancellationToken cancel)
-        {
-            var account = await google.SignInAsync(cancel);
-            Vault.Accounts.RemoveAll(a => a.Email == account.Email);
-            Vault.Accounts.Add(account);
-            SaveVault();
-            SyncInBackground();
-        }
+        public async Task SignInAsync(OAuthProvider provider, CancellationToken cancel) { AddAccount(await provider.SignInAsync(cancel)); }
 
-        public async Task SignOutAsync(GoogleAccount account)
+        public async Task SignOutAsync(Account account)
         {
             Vault.Accounts.Remove(account);
             SaveVault();
             RebuildCalendars();
             await SaveCacheAsync();
-            try { await google.RevokeAsync(account); }
+            try { await ProviderOf(account).RevokeAsync(account); }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
         }
@@ -374,23 +412,24 @@ namespace Calio
         {
             var calendar = Calendars.First(c => c.Id == ev.CalendarId);
             CalEvent saved = ev;
-            if (calendar.Source == "google")
+            if (calendar.Online)
             {
-                var account = Vault.Accounts.First(a => a.Email == calendar.Account);
-                try { saved = await google.SaveAsync(account, calendar, ev, original, original == null ? null : CalendarOf(original)); }
+                var account = Vault.Accounts.First(a => a.Key == calendar.Account);
+                try { saved = await ProviderOf(account).SaveAsync(account, calendar, ev, original, original == null ? null : CalendarOf(original)); }
                 catch (FriendlyException e)
                 {
                     if (e.Status == 412 || e.Status == 404 || e.Status == 410) SyncInBackground();
                     throw;
                 }
                 catch (HttpRequestException) { throw new FriendlyException("You're offline. The event wasn't saved."); }
-                catch (TaskCanceledException) { throw new FriendlyException("Google took too long to respond. Check the event before retrying."); }
+                catch (TaskCanceledException) { throw new FriendlyException(ProviderOf(account).NameOf(account) + " took too long to respond. Check the event before retrying."); }
             }
             else if (original == null) saved.Id = Guid.NewGuid().ToString("N");
             if (original != null) RemoveFromList(original);
             List<CalEvent> list;
             if (!events.TryGetValue(calendar.Id, out list)) events[calendar.Id] = list = new List<CalEvent>();
             list.Add(saved);
+            ForgetVersion(saved);
             await AfterWrite(calendar);
             return saved;
         }
@@ -398,16 +437,28 @@ namespace Calio
         public async Task DeleteEventAsync(CalEvent ev)
         {
             var calendar = Calendars.First(c => c.Id == ev.CalendarId);
-            if (calendar.Source == "google")
+            if (calendar.Online)
             {
-                var account = Vault.Accounts.First(a => a.Email == calendar.Account);
-                try { await google.DeleteAsync(account, calendar, ev); }
-                catch (FriendlyException e) { if (e.Status != 404 && e.Status != 410) throw; }
+                var account = Vault.Accounts.First(a => a.Key == calendar.Account);
+                try { await ProviderOf(account).DeleteAsync(account, calendar, ev); }
+                catch (FriendlyException e)
+                {
+                    if (e.Status == 412) SyncInBackground();
+                    if (e.Status != 404 && e.Status != 410) throw;
+                }
                 catch (HttpRequestException) { throw new FriendlyException("You're offline. The event wasn't deleted."); }
-                catch (TaskCanceledException) { throw new FriendlyException("Google took too long to respond."); }
+                catch (TaskCanceledException) { throw new FriendlyException(ProviderOf(account).NameOf(account) + " took too long to respond."); }
             }
             RemoveFromList(ev);
+            ForgetVersion(ev);
             await AfterWrite(calendar);
+        }
+
+        /// <summary>On CalDAV a whole series is one file, so changing one occurrence outdates the version of the others.</summary>
+        void ForgetVersion(CalEvent ev)
+        {
+            if (ev.Href == null || !ev.Recurring) return;
+            foreach (var other in events[ev.CalendarId].Where(e => e.Href == ev.Href)) other.ETag = null;
         }
 
         void RemoveFromList(CalEvent ev)
