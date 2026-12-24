@@ -59,7 +59,7 @@ namespace Calio
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.Half;
-                if (style == "Outline") DrawOutline(g, size, ink);
+                if (style == "Outline") DrawOutline(bitmap, g, size, ink);
                 else if (style == "Page") DrawPage(g, size, day, accent);
                 else DrawTile(g, size, day, accent);
             }
@@ -98,21 +98,48 @@ namespace Calio
             }
         }
 
-        static void DrawOutline(Graphics g, int size, Color ink)
+        static void DrawOutline(Bitmap bitmap, Graphics g, int size, Color ink)
         {
             float line = Math.Max(1, (float)Math.Round(size / 18f)), edge = Math.Max(1, (float)Math.Round(size / 20f));
             float side = size - 2 * edge, header = edge + (float)Math.Round(side * .26f);
             float dot = Math.Max(2, (float)Math.Round(size * .1f)), gap = dot;
             float left = (float)Math.Floor((size - 3 * dot - 2 * gap) / 2);
             float top = header + line + (float)Math.Round((size - edge - line - header - line - 2 * dot - gap) / 2);
-            using (var pen = new Pen(ink, line))
+            DrawFrame(bitmap, edge, line, (float)Math.Round(size * .16f), ink);
             using (var brush = new SolidBrush(ink))
-            using (var frame = Round(edge + line / 2, edge + line / 2, side - line, side - line, size * .19f))
             {
-                g.DrawPath(pen, frame);
                 g.FillRectangle(brush, edge + line, header, side - 2 * line, line);
                 for (int i = 0; i < 5; i++) g.FillRectangle(brush, left + i % 3 * (dot + gap), top + i / 3 * (dot + gap), dot, dot);
             }
+        }
+
+        /// <summary>
+        /// A rounded square outline, measured pixel by pixel. GDI+ draws thin curves faint and shades each corner differently.
+        /// A one-pixel line is made a little thicker on the curves, so they look as bright as the sides.
+        /// </summary>
+        static void DrawFrame(Bitmap bitmap, float edge, float line, float radius, Color ink)
+        {
+            const int steps = 8;
+            float middle = bitmap.Width / 2f, outer = middle - edge, inner = line > 1 ? radius - line : radius;
+            for (int y = 0; y < bitmap.Height; y++)
+                for (int x = 0; x < bitmap.Width; x++)
+                {
+                    int hits = 0;
+                    for (int i = 0; i < steps * steps; i++)
+                    {
+                        float dx = Math.Abs(x + (i % steps + .5f) / steps - middle), dy = Math.Abs(y + (i / steps + .5f) / steps - middle);
+                        if (InSquare(dx, dy, outer, radius) && !InSquare(dx, dy, outer - line, inner)) hits++;
+                    }
+                    if (hits > 0) bitmap.SetPixel(x, y, Color.FromArgb(hits * 255 / (steps * steps), ink));
+                }
+        }
+
+        /// <summary>Whether a point, given by its distance from the centre, is inside a rounded square.</summary>
+        static bool InSquare(float dx, float dy, float half, float radius)
+        {
+            if (dx > half || dy > half) return false;
+            float cx = dx - (half - radius), cy = dy - (half - radius);
+            return cx <= 0 || cy <= 0 || cx * cx + cy * cy <= radius * radius;
         }
 
         static Color Mix(Color from, Color to, float amount)

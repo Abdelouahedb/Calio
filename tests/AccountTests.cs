@@ -276,6 +276,18 @@ static partial class Tests
         Check("tray: own entry", TrayIcon.IsThisApp(@"C:\Apps\calio.exe", @"C:\Apps\Calio.exe"), true);
         Check("tray: known folder entry", TrayIcon.IsThisApp(@"{6D809377-6AF0-444B-8957-A3773F02200E}\Calio\Calio.exe", @"C:\Program Files\Calio\Calio.exe"), true);
         Check("tray: other apps left alone", TrayIcon.IsThisApp(@"C:\Other\Calio.exe", @"C:\Apps\Calio.exe") || TrayIcon.IsThisApp("", @"C:\Apps\Calio.exe") || TrayIcon.IsThisApp("{x}", @"C:\Apps\Calio.exe"), false);
+        foreach (int size in new[] { 16, 20, 24, 28, 32 })
+            using (var icon = TrayIcon.Draw("Outline", size, 24, System.Drawing.Color.White, System.Drawing.Color.Blue))
+            {
+                bool same = true; int corner = size / 5;
+                for (int y = 0; y < corner; y++)
+                    for (int x = 0; x < corner; x++)
+                    {
+                        int a = icon.GetPixel(x, y).A;
+                        same &= a == icon.GetPixel(size - 1 - x, y).A && a == icon.GetPixel(x, size - 1 - y).A && a == icon.GetPixel(size - 1 - x, size - 1 - y).A;
+                    }
+                Check("tray: outline corners match at " + size, same, true);
+            }
         Check("tray: shown by default", new Settings().TrayIcon, true);
     }
 
