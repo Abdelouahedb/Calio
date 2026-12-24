@@ -55,7 +55,7 @@ namespace Calio
             var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) {
                 Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 64000000
             };
-            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Calio/2.2");
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Calio/2.2.1");
             return http;
         }
     }
