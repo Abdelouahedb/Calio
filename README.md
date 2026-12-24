@@ -1,23 +1,51 @@
-# Calio
+<p align="center">
+<a href="https://github.com/Abdelouahedb/Calio/releases/latest"><img src="screenshots/banner.png" alt="Calio, the calendar flyout Windows 11 is missing. Free, open source, no telemetry."></a>
+</p>
 
-**The calendar Windows 11 should have come with.** Click the taskbar and see your month, your day and your events. Add an event there and it lands in your Google, Outlook or iCloud calendar.
+<h1 align="center">Calio</h1>
 
-One 300 KB exe. No installer, no ads, no telemetry. Free and open source.
+<p align="center"><b>A free, open-source calendar for your Windows 11 taskbar.</b><br>
+See your day in one click. Add an event and it lands in Google, Outlook or iCloud.</p>
 
-**[Download Calio](https://github.com/Abdelouahedb/Calio/releases/latest)**
+<p align="center">
+<a href="LICENSE"><img src="https://img.shields.io/badge/open_source-MIT-2ea44f" alt="Open source, MIT license"></a>
+<a href="https://github.com/Abdelouahedb/Calio/releases/latest"><img src="https://img.shields.io/github/v/release/Abdelouahedb/Calio?label=release&color=8957e5" alt="Latest release"></a>
+<img src="https://img.shields.io/badge/Windows-11-0078d4" alt="Windows 11">
+<img src="https://img.shields.io/badge/telemetry-none-2ea44f" alt="No telemetry">
+<img src="https://img.shields.io/badge/size-300_KB-f59e0b" alt="300 KB">
+</p>
 
-<p>
+<p align="center">
+<b><a href="https://github.com/Abdelouahedb/Calio/releases/latest">Download</a></b> &nbsp;·&nbsp;
+<a href="#install">Install</a> &nbsp;·&nbsp;
+<a href="#features">Features</a> &nbsp;·&nbsp;
+<a href="https://github.com/Abdelouahedb/Calio/issues">Report a bug or idea</a>
+</p>
+
+## Why Calio
+
+- **Free and open source.** Every line is here under the MIT license. Read it, change it, build it yourself. No paid version.
+- **Private.** No telemetry, no ads and no Calio account. It talks only to the calendars you connect, and your sign-ins are encrypted on your PC.
+- **Tiny and native.** One 300 KB exe in C# and WPF, with no installer and no third-party libraries. It isn't a web page in a window.
+- **Two-way sync.** Create, edit and delete events without opening a browser.
+
+## Screenshots
+
+<p align="center">
 <img src="screenshots/1-dark.png" width="270" alt="Calio in dark mode: clock, month and today's events">
 <img src="screenshots/2-new-event.png" width="270" alt="Creating an event inside the flyout">
 <img src="screenshots/7-search.png" width="270" alt="Searching events">
 <img src="screenshots/8-import.png" width="270" alt="Importing a calendar file">
 <img src="screenshots/5-light.png" width="270" alt="Calio in light mode">
+<img src="screenshots/4-settings.png" width="270" alt="Settings: accounts, calendars and appearance">
 </p>
 
+## Features
+
 - Live clock, month view and agenda above the taskbar
-- Create, edit and delete events in Google Calendar, Outlook, iCloud, Nextcloud and other CalDAV calendars, with offline viewing
-- Search every event by title, place or description, ignoring accents
-- Import `.ics` files, such as a class or exam timetable, into any of your calendars without duplicates
+- Google Calendar, Outlook, iCloud, Nextcloud and other CalDAV calendars, with offline viewing
+- Search by title, place or description, ignoring accents
+- Import `.ics` files, such as a class or exam timetable, without duplicates
 - Read-only iCal links, and a local calendar that needs no account
 - Join buttons for Google Meet, Teams and Zoom
 - Acrylic blur, light and dark modes, and your Windows accent color
@@ -28,7 +56,7 @@ One 300 KB exe. No installer, no ads, no telemetry. Free and open source.
 2. Put `Calio.exe` in a folder where it can stay, such as `Documents\Calio`, and open it. Windows SmartScreen may warn you because the exe isn't code-signed: select **More info**, then **Run anyway**.
 3. To keep its icon next to the clock, open **Settings > Taskbar icon** and choose **Next to the clock**.
 4. In **Settings**, turn on **Start with Windows** if you want it. If you move the exe later, turn this off and on again.
-5. Connect your calendar: see [Google Calendar setup](<Google Calendar setup.md>) or [Outlook, iCloud and others](<Outlook and iCloud setup.md>).
+5. Connect your calendar. Google and Outlook need a free key that you create once, and the guides walk you through it: see [Google Calendar setup](<Google Calendar setup.md>) or [Outlook, iCloud and others](<Outlook and iCloud setup.md>).
 
 It needs Windows 11, which already includes everything else.
 
@@ -72,7 +100,13 @@ Run `build.ps1`, or `build.ps1 -Test` to run the tests too. It uses the compiler
 
 ## Contributing
 
-Found a bug or missing something? [Open an issue](https://github.com/Abdelouahedb/Calio/issues). Reports from people using Outlook, iCloud or several monitors help most, because those have had the least real-world testing.
+Calio is open source and everyone is welcome.
+
+- **Like it?** Star the repository. It helps other people find Calio.
+- **Found a bug or missing something?** [Open an issue](https://github.com/Abdelouahedb/Calio/issues).
+- **Want to code?** Fork it, run `build.ps1 -Test` and open a pull request. There is nothing to install first.
+
+Reports from people using Outlook, iCloud or several monitors help most, because those have had the least real-world testing.
 
 ## Security
 
