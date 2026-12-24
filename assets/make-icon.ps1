@@ -1,4 +1,4 @@
-# Draws Calio.ico: a blue calendar page with one marked day.
+# Draws Calio.ico: a C around a dot, for today.
 Add-Type -AssemblyName System.Drawing
 function New-RoundPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
     $p = New-Object Drawing.Drawing2D.GraphicsPath
@@ -6,20 +6,30 @@ function New-RoundPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
     $p.AddArc($x+$w-2*$r, $y+$h-2*$r, 2*$r, 2*$r, 0, 90); $p.AddArc($x, $y+$h-2*$r, 2*$r, 2*$r, 90, 90)
     $p.CloseFigure(); $p
 }
+function New-Pen([Drawing.Color]$color, [float]$width) {
+    $p = New-Object Drawing.Pen $color, $width; $p.StartCap = 'Round'; $p.EndCap = 'Round'; $p
+}
 $images = foreach ($size in 16, 20, 24, 32, 40, 48, 64, 128, 256) {
     $bmp = New-Object Drawing.Bitmap $size, $size
     $g = [Drawing.Graphics]::FromImage($bmp); $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'Half'
-    $u = $size / 32.0
-    $page = New-RoundPath (2*$u) (3*$u) (28*$u) (26*$u) (6*$u)
-    $g.FillPath((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(245, 249, 253))), $page)
-    $g.SetClip($page)
-    $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(0, 103, 192))), 0, 0, $size, 11*$u)
-    $g.ResetClip()
-    $dim = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(150, 176, 200))
-    if ($size -ge 24) { foreach ($d in @(8,16), @(16,16), @(24,16), @(8,23.5)) { $g.FillEllipse($dim, ($d[0]-1.7)*$u, ($d[1]-1.7)*$u, 3.4*$u, 3.4*$u) } }
-    $dot = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(0, 120, 212))
-    $r = if ($size -ge 24) { 3.6 } else { 5 }; $cx = if ($size -ge 24) { 17 } else { 16 }; $cy = if ($size -ge 24) { 23 } else { 20 }
-    $g.FillEllipse($dot, ($cx-$r)*$u, ($cy-$r)*$u, 2*$r*$u, 2*$r*$u)
+    $g.ScaleTransform($size / 256.0, $size / 256.0)
+    $small = $size -le 24
+    $tile = New-RoundPath 8 8 240 240 55
+    $fill = New-Object Drawing.Drawing2D.LinearGradientBrush (New-Object Drawing.PointF 60, 0), (New-Object Drawing.PointF 196, 256), ([Drawing.Color]::FromArgb(178, 120, 255)), ([Drawing.Color]::FromArgb(98, 40, 205))
+    $g.FillPath($fill, $tile)
+    # The C: a stroke whose outer edge is 72 from the centre. Small icons get a thicker one.
+    $width = if ($small) { 38 } else { 31 }
+    $r = 72 - $width / 2
+    if (-not $small) {
+        $g.SetClip($tile)
+        foreach ($spread in 20, 15, 10, 5, 0) { $g.DrawArc((New-Pen ([Drawing.Color]::FromArgb(16, 40, 10, 70)) ($width + $spread)), 128 - $r, 133 - $r, 2 * $r, 2 * $r, 48, 264) }
+        $g.ResetClip()
+    }
+    $g.DrawArc((New-Pen ([Drawing.Color]::White) $width), 128 - $r, 128 - $r, 2 * $r, 2 * $r, 48, 264)
+    # Today.
+    $dot = if ($small) { 24 } else { 21.5 }
+    $x = if ($small) { 139 } else { 132.5 }
+    $g.FillEllipse((New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(255, 176, 232))), $x - $dot, 128 - $dot, 2 * $dot, 2 * $dot)
     $g.Dispose()
     $ms = New-Object IO.MemoryStream; $bmp.Save($ms, 'Png'); , @($size, $ms.ToArray())
 }

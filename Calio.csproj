@@ -42,7 +42,6 @@
     <Page Include="src\Styles.xaml" />
     <Page Include="src\Flyout.xaml" />
     <Page Include="src\SettingsView.xaml" />
-    <Resource Include="assets\Calio.ico" />
     <None Include="app.manifest" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
