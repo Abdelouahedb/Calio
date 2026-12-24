@@ -186,6 +186,25 @@ namespace Calio
             return index.TryGetValue(day.Date, out list) ? list : new List<CalEvent>();
         }
 
+        /// <summary>Visible events containing every word, in the title, place, description or calendar name. Accents and case don't matter.</summary>
+        public List<CalEvent> Search(string query)
+        {
+            var words = (query ?? "").Replace('\u2019', '\'').Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) return new List<CalEvent>();
+            var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+            const System.Globalization.CompareOptions loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+            Func<string, string, bool> has = (text, word) => !string.IsNullOrEmpty(text) && compare.IndexOf(text.Replace('\u2019', '\''), word, loose) >= 0;
+            var found = new List<CalEvent>();
+            foreach (var calendar in Calendars.Where(IsVisible))
+            {
+                List<CalEvent> list;
+                if (!events.TryGetValue(calendar.Id, out list)) continue;
+                var rest = words.Where(w => !has(calendar.Name, w)).ToList();
+                found.AddRange(list.Where(ev => rest.All(w => has(ev.Title, w) || has(ev.Location, w) || has(Text.Plain(ev.Description), w))));
+            }
+            return found.OrderBy(e => e.Start).ToList();
+        }
+
         public CalendarInfo CalendarOf(CalEvent ev) { return Calendars.FirstOrDefault(c => c.Id == ev.CalendarId); }
 
         public string ColorOf(CalEvent ev)
@@ -432,6 +451,38 @@ namespace Calio
             ForgetVersion(saved);
             await AfterWrite(calendar);
             return saved;
+        }
+
+        /// <summary>Saves the events that aren't in the calendar yet and returns how many that was. Safe to repeat after a failure.</summary>
+        public async Task<int> ImportAsync(List<CalEvent> list, CalendarInfo calendar, Action<int> progress)
+        {
+            if (list.Count == 0) return 0;
+            List<CalEvent> existing;
+            if (calendar.Online)
+            {
+                // Asked fresh: the saved copy may be old or not reach these dates.
+                var account = Vault.Accounts.First(a => a.Key == calendar.Account);
+                try { existing = await ProviderOf(account).GetEventsAsync(account, calendar, list.Min(e => e.Start).AddDays(-1), list.Max(e => e.EffectiveEnd).AddDays(1)); }
+                catch (HttpRequestException) { throw new FriendlyException("You're offline. Nothing was added."); }
+                catch (TaskCanceledException) { throw new FriendlyException(ProviderOf(account).NameOf(account) + " took too long to respond. Nothing was added."); }
+            }
+            else if (!events.TryGetValue(calendar.Id, out existing)) existing = new List<CalEvent>();
+            Func<CalEvent, string> key = e => e.Start.Ticks + "|" + e.End.Ticks + "|" + e.AllDay + "|" + e.Title;
+            var seen = new HashSet<string>(existing.Select(key));
+            int added = 0, done = 0;
+            foreach (var item in list)
+            {
+                if (seen.Add(key(item)))
+                {
+                    var ev = item.Clone();
+                    ev.CalendarId = calendar.Id;
+                    try { await SaveEventAsync(ev, null); }
+                    catch (FriendlyException e) { throw new FriendlyException("Added " + added + " of " + list.Count + ". " + e.Message, e.Status); }
+                    added++;
+                }
+                progress(++done);
+            }
+            return added;
         }
 
         public async Task DeleteEventAsync(CalEvent ev)

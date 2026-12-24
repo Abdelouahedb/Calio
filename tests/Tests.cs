@@ -184,6 +184,31 @@ static partial class Tests
         Check("delete", Log.Last().StartsWith("DELETE /calendars/me%40x.com/events/new1"), true);
         Check("gone from the agenda", store.On(day).Any(e => e.Id == "new1"), false);
 
+        int repeating;
+        var file = ICal.ReadFile(SampleFile, out repeating);
+        Check("file events", string.Join("|", file.Select(e => e.Title)), "Réunion d’équipe|Holiday");
+        Check("file repeats skipped", repeating, 1);
+        Check("file times", file[0].Start, new DateTime(2026, 12, 29, 7, 30, 0, DateTimeKind.Utc).ToLocalTime());
+        Check("file reminder", file[0].Reminders.Single() + " " + file[0].UseDefaultReminders + " " + file[1].UseDefaultReminders, "60 False True");
+        Check("file all-day end", file[1].End, new DateTime(2027, 1, 2));
+        Check("file events editable", file.Any(e => e.Locked || e.HasGuests), false);
+        Check("not a calendar file", await Fails(() => { ICal.ReadFile("hello", out repeating); return Task.FromResult(0); }), "That file isn't a calendar file.");
+        var target = store.Calendars.Single(c => c.Id == planning.CalendarId);
+        int posts = Log.Count(l => l.StartsWith("POST /calendars/"));
+        Check("file imported", await store.ImportAsync(file, target, n => { }), 2);
+        var sent = Log.Where(l => l.StartsWith("POST /calendars/me%40x.com/events ")).Skip(posts).ToList();
+        Check("file event sent", sent[0].Contains("2026-12-29T07:30:00Z") && sent[0].Contains("2026-12-29T09:00:00Z") && sent[0].Contains("Room 3") && sent[0].Contains("\"minutes\":60"), true);
+        Check("no guests sent", sent.Any(s => s.Contains("attendees")), false);
+        var before = Events.ToList();
+        Events.Add("{\"id\":\"x1\",\"summary\":\"Réunion d’équipe\",\"start\":{\"dateTime\":\"2026-12-29T07:30:00Z\"},\"end\":{\"dateTime\":\"2026-12-29T09:00:00Z\"}}");
+        Events.Add("{\"id\":\"x2\",\"summary\":\"Holiday\",\"start\":{\"date\":\"2027-01-01\"},\"end\":{\"date\":\"2027-01-02\"}}");
+        Check("same file adds nothing twice", await store.ImportAsync(file, target, n => { }), 0);
+        Events.Clear();
+        Events.AddRange(before);
+        offline = true;
+        Check("import offline", await Fails(() => store.ImportAsync(file, target, n => { })), "You're offline. Nothing was added.");
+        offline = false;
+
         await store.SyncAsync();
         conflict = true;
         var current = store.On(day).Single();
@@ -210,6 +235,20 @@ static partial class Tests
 
         var local = new CalEvent { CalendarId = CalendarInfo.LocalId, Title = "Mine", Start = day.AddHours(1), End = day.AddHours(2) };
         await again.SaveEventAsync(local, null);
+        var course = new CalEvent { CalendarId = CalendarInfo.LocalId, Title = "Cours de Français", Location = "Room 3", Description = "<b>Module</b> d\u2019anglais", Start = day.AddHours(-30), End = day.AddHours(-29) };
+        await again.SaveEventAsync(course, null);
+        Func<string, string> find = q => string.Join("|", again.Search(q).Select(e => e.Title));
+        Check("search ignores accents and case", find("FRANCAIS"), course.Title);
+        Check("search needs every word", find("cours room") + "/" + find("cours dentist"), course.Title + "/");
+        Check("search description", find("module d'anglais"), course.Title);
+        Check("search skips markup", find("<b>"), "");
+        Check("search calendar name in date order", find("this pc"), course.Title + "|Mine");
+        Check("empty search", find("  "), "");
+        again.SetVisible(again.Calendars.Single(c => c.Id == CalendarInfo.LocalId), false);
+        Check("search skips hidden calendars", find("cours"), "");
+        again.SetVisible(again.Calendars.Single(c => c.Id == CalendarInfo.LocalId), true);
+        await again.DeleteEventAsync(again.Search("cours").Single());
+
         var third = new Store();
         third.Load();
         Check("local event persists", third.On(day).Any(e => e.Title == "Mine"), true);
@@ -262,6 +301,10 @@ static partial class Tests
         Check("former data kept", File.ReadAllText(Path.Combine(root, "Dayline", "settings.json")), "old");
         Files.Folder = keep;
     }
+
+    const string SampleFile = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261229T073000Z\r\nDTEND:20261229T090000Z\r\nSUMMARY:Réunion d’équipe\r\nLOCATION:Room 3\r\nATTENDEE:mailto:someone@x.com\r\n"
+        + "BEGIN:VALARM\r\nTRIGGER:-PT1H\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nDTSTART;VALUE=DATE:20270101\r\nDTEND;VALUE=DATE:20270101\r\nSUMMARY:Holiday\r\nEND:VEVENT\r\n"
+        + "BEGIN:VEVENT\r\nUID:c\r\nDTSTART:20270104T080000Z\r\nRRULE:FREQ=DAILY\r\nSUMMARY:Daily\r\nEND:VEVENT\r\nEND:VCALENDAR";
 
     static int Main()
     {

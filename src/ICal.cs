@@ -76,6 +76,33 @@ namespace Calio
             }
         }
 
+        /// <summary>The single events in a file, ready to be saved as new ones. Repeating events are only counted.</summary>
+        public static List<CalEvent> ReadFile(string text, out int repeating)
+        {
+            if (!LooksValid(text)) throw new FriendlyException("That file isn't a calendar file.");
+            var result = new List<CalEvent>();
+            var budget = new Budget();
+            repeating = 0;
+            foreach (var group in Parse(text).Where(i => i.Get("DTSTART") != null).GroupBy(i => i.Value("UID") ?? Guid.NewGuid().ToString()))
+            {
+                if (group.Any(i => i.Get("RRULE") != null || i.Get("RDATE") != null || i.Get("RECURRENCE-ID") != null)) { repeating++; continue; }
+                try { AddGroup(result, group, null, DateTime.MinValue, DateTime.MaxValue, budget); }
+                catch (FormatException) { }
+                catch (OverflowException) { }
+                catch (ArgumentException) { }
+            }
+            foreach (var ev in result)
+            {
+                ev.Id = null;
+                ev.Locked = ev.HasGuests = false; // guests in the file are never invited
+                if (ev.AllDay && ev.End <= ev.Start) ev.End = ev.Start.AddDays(1);
+                // Google accepts up to five reminders, at most four weeks ahead.
+                ev.Reminders = ev.Reminders.Where(m => m <= 40320).Take(5).ToList();
+                ev.UseDefaultReminders = ev.Reminders.Count == 0;
+            }
+            return result.OrderBy(e => e.Start).ToList();
+        }
+
         static void AddGroup(List<CalEvent> result, IEnumerable<Item> group, string calendarId, DateTime from, DateTime to, Budget budget)
         {
             var overrides = new Dictionary<DateTime, Item>();

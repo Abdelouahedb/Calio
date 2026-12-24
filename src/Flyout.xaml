@@ -73,6 +73,7 @@
           <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
           <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="28" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" AutomationProperties.Name="Clock"><Run x:Name="ClockMain"/><Run x:Name="ClockSeconds" Foreground="{DynamicResource TextTertiary}" FontWeight="Normal"/><Run x:Name="ClockSuffix" FontSize="14" Foreground="{DynamicResource TextSecondary}"/></TextBlock>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="SearchButton" Style="{StaticResource IconButton}" FontSize="14" AutomationProperties.Name="Search events" ToolTip="Search events (Ctrl+F)" Content="&#xE721;" Click="SearchClick"/>
             <Button x:Name="SyncButton" Style="{StaticResource IconButton}" AutomationProperties.Name="Sync now" Click="SyncClick">
               <TextBlock x:Name="SyncIcon" Text="&#xE895;" Style="{StaticResource Icon}" FontSize="14" RenderTransformOrigin=".5,.5"><TextBlock.RenderTransform><RotateTransform/></TextBlock.RenderTransform></TextBlock>
             </Button>
@@ -112,6 +113,7 @@
             <DockPanel x:Name="AgendaView">
               <DockPanel DockPanel.Dock="Top" Margin="16,6,8,2">
                 <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="New event" Content="&#xE710;" Click="NewClick"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" AutomationProperties.Name="Import a calendar file" ToolTip="Import a calendar file (.ics)" Content="&#xE8B5;" Click="ImportFileClick"/>
                 <TextBlock x:Name="AgendaTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </DockPanel>
               <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="16,4,16,10" TextWrapping="Wrap" Visibility="Collapsed"/>
@@ -136,6 +138,39 @@
               </DockPanel>
               <TextBlock x:Name="DetailError" DockPanel.Dock="Bottom" Margin="16,4,16,10" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="Collapsed"/>
               <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Detail" Margin="16,4,16,12"/></ScrollViewer>
+            </DockPanel>
+
+            <DockPanel x:Name="SearchView" Visibility="Collapsed">
+              <DockPanel DockPanel.Dock="Top" Margin="8,8,16,6">
+                <Button Style="{StaticResource IconButton}" AutomationProperties.Name="Close search" Content="&#xE72B;" Click="SearchCloseClick"/>
+                <TextBox x:Name="SearchBox" Margin="4,0,0,0" Tag="Search events" AutomationProperties.Name="Search" MaxLength="200" TextChanged="SearchChanged"/>
+              </DockPanel>
+              <TextBlock x:Name="SearchNote" DockPanel.Dock="Top" Style="{StaticResource Caption}" Margin="16,6,16,4" TextWrapping="Wrap"/>
+              <ScrollViewer x:Name="SearchScroll" VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="SearchResults" Focusable="False" Margin="0,0,0,8"/></ScrollViewer>
+            </DockPanel>
+
+            <DockPanel x:Name="ImportView" Visibility="Collapsed">
+              <TextBlock x:Name="ImportTitle" DockPanel.Dock="Top" Margin="16,12,16,6" FontSize="14" FontWeight="SemiBold"/>
+              <StackPanel DockPanel.Dock="Bottom" Margin="16,6,16,14">
+                <TextBlock x:Name="ImportMessage" Margin="0,0,0,8" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <DockPanel>
+                  <Button x:Name="ImportAdd" DockPanel.Dock="Right" Style="{StaticResource Primary}" MinWidth="76" Click="ImportAddClick"/>
+                  <Button x:Name="ImportCancel" DockPanel.Dock="Right" Style="{StaticResource Standard}" Content="Cancel" MinWidth="70" Margin="8,0" Click="ImportCancelClick"/>
+                  <ComboBox x:Name="ImportCalendar" AutomationProperties.Name="Add to calendar">
+                    <ComboBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal"><Ellipse Width="8" Height="8" Margin="0,1,8,0" Fill="{Binding Color}"/><TextBlock Text="{Binding Name}" MaxWidth="110"/></StackPanel></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                </DockPanel>
+              </StackPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="ImportList" Focusable="False" Margin="16,0">
+                  <ItemsControl.ItemTemplate><DataTemplate>
+                    <StackPanel Margin="0,0,0,8">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Time}" Style="{StaticResource Caption}" Margin="0,1,0,0"/>
+                    </StackPanel>
+                  </DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
             </DockPanel>
 
             <DockPanel x:Name="EditorView" Visibility="Collapsed">

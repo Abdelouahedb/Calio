@@ -91,7 +91,8 @@ namespace Calio
                 WeekDays.Children.Add(new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
             foreach (TextBlock t in WeekDays.Children) t.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
             clock.Tick += (s, e) => Tick();
-            store.Changed += () => { RefreshDays(); RefreshAgenda(); RefreshSync(); };
+            store.Changed += () => { RefreshDays(); RefreshAgenda(); RefreshSync(); if (Searching) RefreshSearch(); };
+            searchDelay.Tick += (s, e) => RefreshSearch();
             RoutedEventHandler allDay = (s, e) => { if (Editing) ReadTimes(true); ShowEditDates(); };
             AllDayBox.Checked += allDay;
             AllDayBox.Unchecked += allDay;
@@ -156,7 +157,7 @@ namespace Calio
             if (open) { Native.ForceForeground(handle); return; }
             open = true;
             today = DateTime.Today;
-            if (EditorView.Visibility != Visibility.Visible)
+            if (!Editing && !Importing)
             {
                 ShowPane(AgendaView, false);
                 Select(today, false);
@@ -215,11 +216,13 @@ namespace Calio
 
         double MaxHeightDip { get { return (placement.Work.Bottom - placement.Work.Top) / placement.Scale - 2 * Gap; } }
         bool Editing { get { return EditorView.Visibility == Visibility.Visible; } }
-        bool CalendarShown { get { return Editing ? !editorCollapsed : !collapsed; } }
+        bool Searching { get { return SearchView.Visibility == Visibility.Visible; } }
+        bool Importing { get { return ImportView.Visibility == Visibility.Visible; } }
+        bool CalendarShown { get { return Searching ? false : Editing ? !editorCollapsed : !collapsed; } }
 
         double TargetHeight()
         {
-            double lower = Editing ? EditorHeight : AgendaHeight;
+            double lower = Searching ? CalendarHeight + AgendaHeight : Editing ? EditorHeight : AgendaHeight;
             return Math.Min(MaxHeightDip, HeaderHeight + (CalendarShown ? CalendarHeight : 0) + lower);
         }
 
@@ -370,7 +373,7 @@ namespace Calio
         {
             var day = ((DayCell)((FrameworkElement)sender).DataContext).Date;
             if (Editing) SetEditDate(day);
-            else ShowPane(AgendaView, false);
+            else if (!Importing || ImportAdd.IsEnabled) ShowPane(AgendaView, false);
             Select(day, true);
         }
 
@@ -429,8 +432,14 @@ namespace Calio
 
         void ShowPane(FrameworkElement pane, bool animate = true)
         {
-            foreach (var view in new FrameworkElement[] { AgendaView, DetailView, EditorView })
+            bool wasSearching = Searching;
+            foreach (var view in new FrameworkElement[] { AgendaView, DetailView, SearchView, ImportView, EditorView })
                 view.Visibility = view == pane ? Visibility.Visible : Visibility.Collapsed;
+            if (wasSearching != Searching)
+            {
+                CollapseButton.Visibility = Searching ? Visibility.Hidden : Visibility.Visible;
+                if (open) AnimateLayout();
+            }
             if (animate && SystemParameters.ClientAreaAnimation)
                 pane.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
         }
@@ -485,12 +494,59 @@ namespace Calio
             OpenWeb(ItemOf(sender).Event.JoinUrl);
         }
 
-        void OpenEvent(object sender, RoutedEventArgs e) { ShowDetail(ItemOf(sender).Event); }
+        void OpenEvent(object sender, RoutedEventArgs e)
+        {
+            var ev = ItemOf(sender).Event;
+            fromSearch = Searching;
+            if (fromSearch) Select(ev.Start.Date, false);
+            ShowDetail(ev);
+        }
+
+        // ---- Search
+
+        readonly DispatcherTimer searchDelay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        bool fromSearch;
+
+        void SearchClick(object sender, RoutedEventArgs e) { OpenSearch(true); }
+        void SearchCloseClick(object sender, RoutedEventArgs e) { ShowPane(AgendaView); }
+
+        void OpenSearch(bool clear)
+        {
+            // Never drop an event being typed or a file being added.
+            if (Editing || (Importing && !ImportAdd.IsEnabled)) return;
+            if (clear && !Searching) SearchBox.Text = "";
+            RefreshSearch();
+            if (!Searching) ShowPane(SearchView);
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => { SearchBox.Focus(); if (clear) SearchBox.SelectAll(); }));
+        }
+
+        void SearchChanged(object sender, TextChangedEventArgs e) { searchDelay.Stop(); searchDelay.Start(); }
+
+        void RefreshSearch()
+        {
+            const int most = 50;
+            searchDelay.Stop();
+            var now = DateTime.Now;
+            var found = store.Search(SearchBox.Text);
+            var coming = found.Where(ev => ev.EffectiveEnd > now).ToList();
+            var past = found.Where(ev => ev.EffectiveEnd <= now).Reverse().ToList();
+            var items = new List<object>();
+            if (coming.Count > 0) items.Add(new AgendaHeading { Text = "Upcoming" });
+            items.AddRange(coming.Take(most).Select(ev => ItemFor(ev, ev.Start.Date, true)));
+            if (past.Count > 0) items.Add(new AgendaHeading { Text = "Earlier" });
+            items.AddRange(past.Take(most).Select(ev => ItemFor(ev, ev.Start.Date, true)));
+            SearchResults.ItemsSource = items;
+            var range = store.From.ToString("MMMM yyyy") + " to " + store.To.AddDays(-1).ToString("MMMM yyyy");
+            SearchNote.Text = SearchBox.Text.Trim() == "" ? "Search by title, place, description or calendar, from " + range + "."
+                : found.Count == 0 ? "No events found from " + range + "."
+                : coming.Count > most || past.Count > most ? "Showing the nearest of " + found.Count + " events. Add a word to narrow it down." : Count(found.Count);
+        }
 
         public void ShowEvent(CalEvent ev)
         {
             OpenFlyout();
             if (Editing) return;
+            fromSearch = false;
             Select(ev.Start.Date < today ? today : ev.Start.Date, false);
             ShowDetail(ev);
         }
@@ -593,7 +649,9 @@ namespace Calio
             DeleteButton.SetResourceReference(ForegroundProperty, confirmDelete ? "Danger" : "TextPrimary");
         }
 
-        void BackClick(object sender, RoutedEventArgs e) { ShowPane(AgendaView); }
+        void BackClick(object sender, RoutedEventArgs e) { LeaveDetail(); }
+
+        void LeaveDetail() { if (fromSearch) OpenSearch(false); else ShowPane(AgendaView); }
         void EditClick(object sender, RoutedEventArgs e) { BeginEdit(detail); }
 
         void WebClick(object sender, RoutedEventArgs e)
@@ -605,7 +663,7 @@ namespace Calio
         {
             if (!confirmDelete) { confirmDelete = true; UpdateDeleteButton(); return; }
             DeleteButton.IsEnabled = false;
-            try { await store.DeleteEventAsync(detail); ShowPane(AgendaView); }
+            try { await store.DeleteEventAsync(detail); LeaveDetail(); }
             catch (FriendlyException error)
             {
                 DetailError.Text = error.Message;
@@ -809,6 +867,90 @@ namespace Calio
             EndEdit();
         }
 
+        // ---- Importing a calendar file
+
+        List<CalEvent> importing;
+        bool imported;
+
+        void ImportFileClick(object sender, RoutedEventArgs e)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Calendar file (*.ics)|*.ics", Title = "Choose a calendar file" };
+            HoldOpen = true;
+            try { if (dialog.ShowDialog(this) == true) ShowImport(dialog.FileName); }
+            finally { HoldOpen = false; }
+        }
+
+        void ShowImport(string path)
+        {
+            const int maxBytes = 5000000, maxEvents = 500;
+            importing = new List<CalEvent>();
+            imported = false;
+            int repeating = 0;
+            string problem = null;
+            try
+            {
+                if (new System.IO.FileInfo(path).Length > maxBytes) throw new FriendlyException("That file is too large to import.");
+                importing = ICal.ReadFile(System.IO.File.ReadAllText(path), out repeating);
+                if (importing.Count > maxEvents) { importing.Clear(); throw new FriendlyException("That file has more than " + maxEvents + " events, too many to import."); }
+            }
+            catch (FriendlyException error) { problem = error.Message; }
+            catch (System.IO.IOException error) { problem = error.Message; }
+            catch (UnauthorizedAccessException error) { problem = error.Message; }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException) { problem = "That file couldn't be read."; }
+
+            ImportTitle.Text = "Import " + Count(importing.Count);
+            ImportList.ItemsSource = importing.Select(ev => new AgendaItem {
+                Title = ev.Title, Time = Fmt.ShortDay(ev.Start) + (ev.Start.Year == today.Year ? "" : " " + ev.Start.Year) + ", " + Fmt.Range(ev, ev.Start.Date)
+            }).ToList();
+            var choices = store.Calendars.Where(c => c.Writable).ToList();
+            ImportCalendar.ItemsSource = choices;
+            ImportCalendar.SelectedItem = choices.FirstOrDefault(c => c.Online && c.Id == Settings.Current.LastCalendar) ?? choices.FirstOrDefault(c => c.Online) ?? choices.FirstOrDefault();
+            ImportCalendar.IsEnabled = choices.Count > 1;
+            ImportCalendar.Visibility = ImportCancel.Visibility = Visibility.Visible;
+            ImportAdd.Content = "Add";
+            ImportAdd.IsEnabled = true;
+            ImportAdd.Visibility = importing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var note = repeating == 0 ? null : Count(repeating) + (repeating == 1 ? " repeats" : " repeat") + " and can't be imported by Calio.";
+            ImportSay(problem ?? note ?? (importing.Count == 0 ? "There are no events in that file." : null), problem != null);
+            ShowPane(ImportView);
+        }
+
+        static string Count(int events) { return events + (events == 1 ? " event" : " events"); }
+
+        void ImportSay(string message, bool bad)
+        {
+            ImportMessage.Text = message ?? "";
+            ImportMessage.SetResourceReference(TextBlock.ForegroundProperty, bad ? "Danger" : "TextSecondary");
+            ImportMessage.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void ImportCancelClick(object sender, RoutedEventArgs e) { ShowPane(AgendaView); }
+
+        async void ImportAddClick(object sender, RoutedEventArgs e)
+        {
+            if (imported) { ShowPane(AgendaView); Select(importing[0].Start.Date, true); return; }
+            var calendar = (CalendarInfo)ImportCalendar.SelectedItem;
+            int total = importing.Count;
+            ImportAdd.IsEnabled = ImportCancel.IsEnabled = ImportCalendar.IsEnabled = false;
+            ImportSay("Adding to " + calendar.Name + "…", false);
+            try
+            {
+                int added = await store.ImportAsync(importing, calendar, done => ImportSay("Adding " + done + " of " + total + "…", false));
+                imported = true;
+                ImportSay(added == total ? "Added " + Count(added) + " to " + calendar.Name + "."
+                    : added == 0 ? "Already in " + calendar.Name + ". Nothing was added."
+                    : "Added " + Count(added) + " to " + calendar.Name + ". " + (total - added) + " already there.", false);
+                ImportAdd.Content = "Done";
+                ImportCalendar.Visibility = ImportCancel.Visibility = Visibility.Collapsed;
+            }
+            catch (FriendlyException error) { ImportSay(error.Message, true); }
+            finally
+            {
+                ImportAdd.IsEnabled = ImportCancel.IsEnabled = true;
+                ImportCalendar.IsEnabled = ImportCalendar.Items.Count > 1;
+            }
+        }
+
         // ---- Settings and keyboard
 
         void SettingsClick(object sender, RoutedEventArgs e) { ShowSettings(true); }
@@ -831,17 +973,29 @@ namespace Calio
             base.OnPreviewKeyDown(e);
             if (e.Handled || SettingsPage.CapturingHotkey) return;
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (StartTime.IsDropDownOpen || EndTime.IsDropDownOpen || CalendarBox.IsDropDownOpen || ReminderBox.IsDropDownOpen) return;
+            if (StartTime.IsDropDownOpen || EndTime.IsDropDownOpen || CalendarBox.IsDropDownOpen || ReminderBox.IsDropDownOpen || ImportCalendar.IsDropDownOpen) return;
             if (key == Key.Escape)
             {
                 e.Handled = true;
                 if (SettingsPage.Visibility == Visibility.Visible) ShowSettings(false);
                 else if (Editing) CancelClick(null, null);
+                else if (Searching) ShowPane(AgendaView);
+                else if (Importing) { if (ImportAdd.IsEnabled) ShowPane(AgendaView); }
                 else if (Picker.Visibility == Visibility.Visible) { ClosePicker(); RefreshDays(); }
                 else CloseFlyout();
                 return;
             }
             if (SettingsPage.Visibility == Visibility.Visible) return;
+            if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; OpenSearch(true); return; }
+            if (Searching)
+            {
+                if (key != Key.Enter || !SearchBox.IsKeyboardFocused) return;
+                e.Handled = true;
+                RefreshSearch();
+                var first = SearchResults.Items.OfType<AgendaItem>().FirstOrDefault();
+                if (first != null) { fromSearch = true; Select(first.Event.Start.Date, false); ShowDetail(first.Event); }
+                return;
+            }
             if (Editing)
             {
                 if (key == Key.Enter && (Keyboard.Modifiers == ModifierKeys.Control || (Keyboard.Modifiers == ModifierKeys.None && TitleBox.IsKeyboardFocused)))
@@ -851,6 +1005,7 @@ namespace Calio
                 }
                 return;
             }
+            if (Importing) return;
             if (Keyboard.Modifiers != ModifierKeys.None || Picker.Visibility == Visibility.Visible) return;
             int days = key == Key.Left ? -1 : key == Key.Right ? 1 : key == Key.Up ? -7 : key == Key.Down ? 7 : 0;
             if (days != 0) { ShowPane(AgendaView, false); Select(selected.AddDays(days), true); }
