@@ -25,6 +25,8 @@ namespace Calio
         public bool InMonth { get; set; }
         public bool Today { get; set; }
         public bool Selected { get; set; }
+        /// <summary>False for the spare row, so Tab skips it.</summary>
+        public bool Reachable { get; set; }
         public Brush[] Dots { get; set; }
         public event PropertyChangedEventHandler PropertyChanged;
         public void Refresh() { if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs(null)); }
@@ -55,7 +57,7 @@ namespace Calio
 
     public partial class Flyout : Window
     {
-        const double FlyoutWidth = 372, Gap = 12, CalendarHeight = 308, HeaderHeight = 83, AgendaHeight = 290, EditorHeight = 330;
+        const double FlyoutWidth = 372, Gap = 12, CalendarHeight = 308, HeaderHeight = 83, AgendaHeight = 290, EditorHeight = 330, RowHeight = 39, WeeksPerNotch = 2;
         const uint NoZOrder = 4, NoActivate = 0x10, NoSize = 1;
 
         readonly Store store;
@@ -63,6 +65,11 @@ namespace Calio
         readonly ObservableCollection<DayCell> cells = new ObservableCollection<DayCell>();
         DateTime month, selected, today;
         DateTime pickerAnchor;
+        // The week at the top of the month view, where it is heading, and the one the cells were last filled from.
+        double week, weekTarget, lastWheel, lastFrame;
+        int topWeek;
+        bool scrolling, wheeling;
+        readonly Stopwatch scrollWatch = Stopwatch.StartNew();
         bool pickingYear, collapsed, editorCollapsed, confirmDelete, open;
         CalEvent detail, original;
         DateTime editStart, editEnd;
@@ -84,8 +91,9 @@ namespace Calio
             CalendarBox.SelectionChanged += (s, e) => UpdateMore();
             today = selected = DateTime.Today;
             month = FirstOf(today);
+            week = weekTarget = Weeks.Of(month, Settings.Current.FirstDay);
             collapsed = Settings.Current.CalendarCollapsed;
-            for (int i = 0; i < 42; i++) cells.Add(new DayCell());
+            for (int i = 0; i < 7 * (Weeks.Shown + 1); i++) cells.Add(new DayCell { Reachable = i < 7 * Weeks.Shown });
             Days.ItemsSource = cells;
             for (int i = 0; i < 7; i++)
                 WeekDays.Children.Add(new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
@@ -141,8 +149,7 @@ namespace Calio
             Theme.Apply(Settings.Current);
             Native.SetBackdrop(handle, Settings.Current.Backdrop, Theme.Dark);
             UpdateClock();
-            RefreshDays();
-            RefreshAgenda();
+            GoToMonth(month, false); // the first day of the week may have changed
         }
 
         public void Toggle()
@@ -192,6 +199,7 @@ namespace Calio
             hiddenAt = DateTime.UtcNow;
             clock.Stop();
             Stop();
+            if (scrolling) FinishScroll();
             Hide();
             if (SettingsPage.Visibility == Visibility.Visible) ShowSettings(false);
             ClosePicker();
@@ -321,25 +329,81 @@ namespace Calio
 
         // ---- Calendar
 
+        /// <summary>Selects a day. The view moves only if it has to, so a day clicked after scrolling stays where it is.</summary>
         void Select(DateTime day, bool animate)
         {
             selected = day.Date;
-            GoToMonth(FirstOf(day), animate);
+            double row = Weeks.Of(day, Settings.Current.FirstDay) - weekTarget;
+            if (!animate || FirstOf(day) != month || row < 0 || row > Weeks.Shown - 1) { GoToMonth(FirstOf(day), animate); return; }
+            RefreshDays();
+            RefreshAgenda();
+        }
+
+        void GoToToday()
+        {
+            selected = today;
+            GoToMonth(FirstOf(today), true);
         }
 
         void GoToMonth(DateTime target, bool animate)
         {
-            int direction = target.CompareTo(month);
-            month = target;
+            month = Weeks.Clamp(target);
+            wheeling = false;
+            weekTarget = Weeks.Of(month, Settings.Current.FirstDay);
             ClosePicker();
-            RefreshDays();
             RefreshAgenda();
             store.EnsureRange(month);
-            if (!animate || direction == 0 || !SystemParameters.ClientAreaAnimation) return;
-            var time = TimeSpan.FromMilliseconds(180);
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            MonthView.RenderTransform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(24 * direction, 0, time) { EasingFunction = ease });
-            MonthView.BeginAnimation(OpacityProperty, new DoubleAnimation(.2, 1, time));
+            if (animate && open && SystemParameters.ClientAreaAnimation)
+            {
+                // A far jump slides in from close by instead of racing through years.
+                week = Math.Max(weekTarget - 8, Math.Min(weekTarget + 8, week));
+                RefreshDays();
+                StartScroll();
+            }
+            else FinishScroll();
+        }
+
+        /// <summary>Glides towards weekTarget. The wheel moves the target; touchpads move it by small steps.</summary>
+        void StartScroll()
+        {
+            if (scrolling) return;
+            scrolling = true;
+            Days.IsHitTestVisible = false; // rows are reused while moving, so hover and clicks would land on the wrong day
+            lastFrame = scrollWatch.Elapsed.TotalMilliseconds;
+            CompositionTarget.Rendering += ScrollFrame;
+        }
+
+        void ScrollFrame(object sender, EventArgs e)
+        {
+            double now = scrollWatch.Elapsed.TotalMilliseconds, passed = now - lastFrame;
+            lastFrame = now;
+            if (wheeling && now - lastWheel > 140) weekTarget = Math.Round(weekTarget);
+            week += (weekTarget - week) * (1 - Math.Exp(-passed / 70));
+            if (Math.Abs(weekTarget - week) < .01 && weekTarget == Math.Round(weekTarget)) FinishScroll();
+            else ShowWeek();
+        }
+
+        void FinishScroll()
+        {
+            CompositionTarget.Rendering -= ScrollFrame;
+            scrolling = false;
+            Days.IsHitTestVisible = true;
+            week = weekTarget = Math.Round(weekTarget);
+            if (wheeling)
+            {
+                wheeling = false;
+                month = Weeks.MonthAt((int)week, Settings.Current.FirstDay);
+                store.EnsureRange(month);
+            }
+            RefreshDays();
+        }
+
+        /// <summary>Moves the rows, and refills them only when another week reaches the top or the month changes.</summary>
+        void ShowWeek()
+        {
+            var shown = wheeling ? Weeks.MonthAt((int)Math.Round(week), Settings.Current.FirstDay) : month;
+            if ((int)Math.Floor(week) != topWeek || shown != month) { month = shown; RefreshDays(); }
+            else DaysOffset.Y = (topWeek - week) * RowHeight;
         }
 
         void RefreshDays()
@@ -351,8 +415,10 @@ namespace Calio
                 var name = culture.DateTimeFormat.ShortestDayNames[(first + i) % 7];
                 ((TextBlock)WeekDays.Children[i]).Text = Fmt.Capital(name.Length > 2 ? name.Substring(0, 2) : name);
             }
-            var start = month.AddDays(-(((int)month.DayOfWeek - first + 7) % 7));
-            for (int i = 0; i < 42; i++)
+            topWeek = (int)Math.Floor(week);
+            DaysOffset.Y = (topWeek - week) * RowHeight;
+            var start = Weeks.Start(topWeek, first);
+            for (int i = 0; i < cells.Count; i++)
             {
                 var cell = cells[i];
                 var day = cell.Date = start.AddDays(i);
@@ -366,7 +432,7 @@ namespace Calio
                 cell.Refresh();
             }
             if (Picker.Visibility != Visibility.Visible) MonthTitle.Content = Fmt.Capital(month.ToString("MMMM yyyy"));
-            TodayButton.Visibility = month == FirstOf(today) && selected == today ? Visibility.Collapsed : Visibility.Visible;
+            TodayButton.Visibility = month == FirstOf(today) && selected == today && weekTarget == Weeks.Of(month, first) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         void DayClick(object sender, RoutedEventArgs e)
@@ -378,10 +444,19 @@ namespace Calio
         }
 
         void DayDoubleClick(object sender, MouseButtonEventArgs e) { if (!Editing) BeginEdit(null); }
-        void TodayClick(object sender, RoutedEventArgs e) { Select(today, true); if (Editing) SetEditDate(today); }
+        void TodayClick(object sender, RoutedEventArgs e) { GoToToday(); if (Editing) SetEditDate(today); }
         void PreviousClick(object sender, RoutedEventArgs e) { Page(-1); }
         void NextClick(object sender, RoutedEventArgs e) { Page(1); }
-        void CalendarWheel(object sender, MouseWheelEventArgs e) { Page(e.Delta > 0 ? -1 : 1); e.Handled = true; }
+        void CalendarWheel(object sender, MouseWheelEventArgs e) 
+        {
+            e.Handled = true;
+            if (Picker.Visibility == Visibility.Visible) { Page(e.Delta > 0 ? -1 : 1); return; }
+            int first = Settings.Current.FirstDay;
+            weekTarget = Math.Max(0, Math.Min(Weeks.Of(Weeks.Last, first), weekTarget - e.Delta / 120.0 * WeeksPerNotch));
+            wheeling = true;
+            lastWheel = scrollWatch.Elapsed.TotalMilliseconds;
+            if (SystemParameters.ClientAreaAnimation) StartScroll(); else FinishScroll();
+        }
 
         void Page(int step)
         {
@@ -1011,7 +1086,7 @@ namespace Calio
             if (days != 0) { ShowPane(AgendaView, false); Select(selected.AddDays(days), true); }
             else if (key == Key.PageUp) Page(-1);
             else if (key == Key.PageDown) Page(1);
-            else if (key == Key.Home) Select(today, true);
+            else if (key == Key.Home) GoToToday();
             else if (key == Key.N) BeginEdit(null);
             else return;
             e.Handled = true;

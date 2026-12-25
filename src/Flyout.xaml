@@ -88,18 +88,21 @@
             <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition/></Grid.RowDefinitions>
             <DockPanel LastChildFill="False">
               <Button x:Name="MonthTitle" DockPanel.Dock="Left" VerticalAlignment="Center" Style="{StaticResource Subtle}" FontSize="14" FontWeight="SemiBold" Click="MonthTitleClick"/>
-              <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="11" AutomationProperties.Name="Next" Content="&#xE76C;" Click="NextClick"/>
-              <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="11" AutomationProperties.Name="Previous" Content="&#xE76B;" Click="PreviousClick"/>
+              <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="11" AutomationProperties.Name="Next" ToolTip="Next month" Content="&#xEDDC;" Click="NextClick"/>
+              <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" FontSize="11" AutomationProperties.Name="Previous" ToolTip="Previous month" Content="&#xEDDB;" Click="PreviousClick"/>
               <Button x:Name="TodayButton" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,4,0" Style="{StaticResource Subtle}" Foreground="{DynamicResource Accent}" Content="Today" AutomationProperties.Name="Return to today" Click="TodayClick"/>
             </DockPanel>
             <Grid x:Name="MonthView" Grid.Row="1">
-              <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
               <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition/></Grid.RowDefinitions>
               <UniformGrid x:Name="WeekDays" Rows="1"/>
-              <ItemsControl x:Name="Days" Grid.Row="1" Focusable="False">
-                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" Rows="6" VerticalAlignment="Top"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource DayButton}" Click="DayClick" MouseDoubleClick="DayDoubleClick"/></DataTemplate></ItemsControl.ItemTemplate>
-              </ItemsControl>
+              <!-- Six weeks show; the seventh row slides in while scrolling. -->
+              <Canvas Grid.Row="1" Height="234" VerticalAlignment="Top" ClipToBounds="True">
+                <ItemsControl x:Name="Days" Width="{Binding ActualWidth, ElementName=WeekDays}" Focusable="False">
+                  <ItemsControl.RenderTransform><TranslateTransform x:Name="DaysOffset"/></ItemsControl.RenderTransform>
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" Rows="7" VerticalAlignment="Top"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate><DataTemplate><Button Style="{StaticResource DayButton}" IsTabStop="{Binding Reachable}" Click="DayClick" MouseDoubleClick="DayDoubleClick"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Canvas>
             </Grid>
             <ItemsControl x:Name="Picker" Grid.Row="1" Visibility="Collapsed" Focusable="False" Margin="0,6,0,0">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4" VerticalAlignment="Top"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

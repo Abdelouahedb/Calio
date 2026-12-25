@@ -32,6 +32,20 @@ static partial class Tests
 
     static void Calendar()
     {
+        bool starts = true, months = true, aligned = true;
+        for (int first = 0; first < 7; first++)
+            for (var m = Weeks.First; m <= Weeks.Last; m = m.AddMonths(1))
+            {
+                int week = Weeks.Of(m, first);
+                var start = Weeks.Start(week, first);
+                starts &= (int)start.DayOfWeek == first;
+                aligned &= start <= m && m < start.AddDays(7) && Weeks.Of(start, first) == week && Weeks.Of(start.AddDays(6), first) == week;
+                months &= Weeks.MonthAt(week, first) == m;
+            }
+        Check("weeks: start on the chosen day", starts, true);
+        Check("weeks: hold their own days", aligned, true);
+        Check("weeks: month at the top is the one shown", months, true);
+        Check("weeks: scrolling on brings the next month", Weeks.MonthAt(Weeks.Of(new DateTime(2026, 12, 1), 1) + 2, 1), new DateTime(2027, 1, 1));
         var y = new DateTime(2026, 1, 1);
         var end = new DateTime(2027, 1, 1);
         Check("daily count exdate", Dates("FREQ=DAILY;COUNT=3", "20261210T120000", y, end, "EXDATE:20261211T120000\n"), "261210 261212");

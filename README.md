@@ -43,6 +43,7 @@ See your day in one click. Add an event and it lands in Google, Outlook or iClou
 ## Features
 
 - Live clock, month view and agenda above the taskbar
+- Smooth scrolling through the weeks, in the style of the Windows 11 calendar
 - Google Calendar, Outlook, iCloud, Nextcloud and other CalDAV calendars, with offline viewing
 - Search by title, place or description, ignoring accents
 - Import `.ics` files, such as a class or exam timetable, without duplicates
@@ -70,7 +71,8 @@ It needs Windows 11, which already includes everything else.
 | --- | --- |
 | Open or close | Tray icon, Win+Alt+C, or the taskbar clock (turn on in Settings) |
 | Show, hide or restyle the icon | Settings > Taskbar icon: next to the clock, in the ^ menu, or off |
-| Change month | Mouse wheel, arrows, or Page Up and Page Down |
+| Scroll through the weeks | Mouse wheel or touchpad |
+| Change month | Arrows, or Page Up and Page Down |
 | Jump to a month or year | Click the month name, then the year |
 | Search events | The magnifying glass, or Ctrl+F |
 | Import an `.ics` file | The arrow button next to + |

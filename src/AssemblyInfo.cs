@@ -9,8 +9,8 @@ using System.Windows;
 [assembly: AssemblyDescription("Calendar flyout for Windows 11")]
 [assembly: AssemblyCompany("Abdelouahedb")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Abdelouahedb. MIT License.")]
-[assembly: AssemblyVersion("2.2.2.0")]
-[assembly: AssemblyFileVersion("2.2.2.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
+[assembly: AssemblyFileVersion("2.3.0.0")]
 // Opts in to the 4.8 runtime behaviour (per-monitor DPI, system TLS) without needing a .config file.
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 [assembly: ThemeInfo(ResourceDictionaryLocation.None, ResourceDictionaryLocation.None)]
