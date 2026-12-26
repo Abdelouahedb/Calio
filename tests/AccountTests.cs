@@ -273,6 +273,20 @@ static partial class Tests
 
     static void Tray()
     {
+        bool readable = true, kept = true;
+        for (int i = 0; i < 4096; i++)
+        {
+            var color = System.Windows.Media.Color.FromRgb((byte)(i % 16 * 17), (byte)(i / 16 % 16 * 17), (byte)(i / 256 * 17));
+            foreach (bool dark in new[] { false, true })
+            {
+                var result = Theme.Readable(color, dark);
+                byte v = (byte)(dark ? 0x20 : 0xF6);
+                readable &= Theme.Contrast(result, System.Windows.Media.Color.FromRgb(v, v, v)) >= 4.5;
+                kept &= Theme.Readable(result, dark) == result;
+            }
+        }
+        Check("accent: every color is readable in light and dark mode", readable, true);
+        Check("accent: readable colors are left alone", kept, true);
         Check("tray: own entry", TrayIcon.IsThisApp(@"C:\Apps\calio.exe", @"C:\Apps\Calio.exe"), true);
         Check("tray: known folder entry", TrayIcon.IsThisApp(@"{6D809377-6AF0-444B-8957-A3773F02200E}\Calio\Calio.exe", @"C:\Program Files\Calio\Calio.exe"), true);
         Check("tray: other apps left alone", TrayIcon.IsThisApp(@"C:\Other\Calio.exe", @"C:\Apps\Calio.exe") || TrayIcon.IsThisApp("", @"C:\Apps\Calio.exe") || TrayIcon.IsThisApp("{x}", @"C:\Apps\Calio.exe"), false);

@@ -12,6 +12,7 @@ namespace Calio
     {
         const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         public static readonly string[] Accents = { "#0078D4", "#0099BC", "#018574", "#107C10", "#CA5010", "#E3008C", "#8764B8", "#6B69D6" };
+        const double SoftFill = .15;
         static readonly Dictionary<string, Brush> Cache = new Dictionary<string, Brush>();
 
         public static bool Dark { get; private set; }
@@ -60,12 +61,41 @@ namespace Calio
             }
         }
 
+        static Color SurfaceOf(bool dark) { return dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF6, 0xF6, 0xF6); }
+
+        /// <summary>
+        /// Darkens a pale accent in light mode, or lightens a deep one in dark mode, until text in it is easy to read:
+        /// at least 4.5 to 1, also on the soft accent fill behind the current event. Other accents are returned unchanged.
+        /// </summary>
+        internal static Color Readable(Color accent, bool dark)
+        {
+            var color = accent;
+            for (int i = 1; i <= 50 && Contrast(color, Mix(SurfaceOf(dark), color, SoftFill)) < 4.5; i++)
+                color = Mix(accent, dark ? Colors.White : Colors.Black, i / 50.0);
+            return color;
+        }
+
+        /// <summary>The WCAG contrast ratio, from 1 (same) to 21 (black on white).</summary>
+        internal static double Contrast(Color a, Color b)
+        {
+            double x = Luminance(a), y = Luminance(b);
+            return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+        }
+
+        static double Luminance(Color c) { return .2126 * Linear(c.R) + .7152 * Linear(c.G) + .0722 * Linear(c.B); }
+
+        static double Linear(byte channel)
+        {
+            double v = channel / 255.0;
+            return v <= .04045 ? v / 12.92 : Math.Pow((v + .055) / 1.055, 2.4);
+        }
+
         public static void Apply(Settings settings)
         {
             Dark = settings.Theme == "Dark" || (settings.Theme != "Light" && ReadFlag("AppsUseLightTheme") == 0);
-            var accent = AccentColor = Accent(settings.Accent);
+            var accent = AccentColor = Readable(Accent(settings.Accent), Dark);
             double opacity = settings.Backdrop == "Off" ? 1 : settings.Opacity / 100.0;
-            var surface = Dark ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0xF6, 0xF6, 0xF6);
+            var surface = SurfaceOf(Dark);
             Set("Surface", Color.FromArgb((byte)(opacity * 255), surface.R, surface.G, surface.B));
             Set("Popup", Dark ? "#FF2C2C2C" : "#FFF9F9F9");
             Set("PopupStroke", Dark ? "#33FFFFFF" : "#1F000000");
@@ -83,7 +113,7 @@ namespace Calio
             Set("Danger", Dark ? "#FFFF99A4" : "#FFC42B1C");
             Set("Accent", accent);
             Set("AccentHover", Color.FromArgb(0xE6, accent.R, accent.G, accent.B));
-            Set("AccentSoft", Color.FromArgb(0x26, accent.R, accent.G, accent.B));
+            Set("AccentSoft", Color.FromArgb((byte)(SoftFill * 255), accent.R, accent.G, accent.B));
             double light = (0.299 * accent.R + 0.587 * accent.G + 0.114 * accent.B) / 255;
             Set("OnAccent", light > .55 ? "#FF000000" : "#FFFFFFFF");
         }
